@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Change the fishbone image</title>
+<style>
+  body { font: 15px/1.55 "Segoe UI", system-ui, sans-serif; max-width: 640px; margin: 48px auto; padding: 0 20px; color: #13203f; }
+  @media (prefers-color-scheme: dark) { body { background: #0f1626; color: #e6eaf2; } }
+  img { max-width: 100%; margin-top: 16px; border: 1px solid #d7dce5; border-radius: 6px; }
+  button { margin-top: 16px; padding: 9px 16px; border: 0; border-radius: 6px; background: #c00000; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+</style>
+</head>
+<body>
+  <h1>Change the fishbone image</h1>
+  <ol>
+    <li>Pick the new image (PNG or JPG, ideally 16:9, the same layout as the current one).</li>
+    <li>Click <b>Download fishbone-image.js</b>.</li>
+    <li>In GitHub, replace <code>assets/fishbone-image.js</code> with the downloaded file.</li>
+  </ol>
+  <p>If the bones sit in different places, also update the pixel positions in <code>config.js</code>.</p>
+  <input type="file" id="f" accept="image/png,image/jpeg">
+  <div><img id="preview" alt="" hidden></div>
+  <button id="go" disabled>Download fishbone-image.js</button>
+<script>
+  let dataUrl = "";
+  document.getElementById("f").onchange = (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const r = new FileReader();
+    r.onload = () => {
+      dataUrl = r.result;
+      const img = document.getElementById("preview");
+      img.src = dataUrl; img.hidden = false;
+      document.getElementById("go").disabled = false;
+    };
+    r.readAsDataURL(file);
+  };
+  document.getElementById("go").onclick = () => {
+    const js = "// Fishbone background image (embedded so the page also works when opened from disk)\nwindow.FISHBONE_IMAGE = " + JSON.stringify(dataUrl) + ";\n";
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([js], { type: "text/javascript" }));
+    a.download = "fishbone-image.js";
+    a.click();
+  };
+</script>
+</body>
+</html>

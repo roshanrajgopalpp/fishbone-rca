@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fishbone RCA</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐟</text></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 64 32" aria-hidden="true">
+        <path d="M4 16h50" />
+        <path d="M14 6l8 10-8 10M28 6l8 10-8 10M42 6l8 10-8 10" />
+        <path d="M54 8l8 8-8 8z" class="head" />
+      </svg>
+      <div>
+        <h1>Fishbone RCA</h1>
+        <p>One fishbone slide per module, built from your ticket export</p>
+      </div>
+    </div>
+    <div class="actions" id="actions" hidden>
+      <button type="button" class="ghost" id="btnKeywords">Edit keywords</button>
+      <button type="button" class="ghost" id="btnExcel">Download sorted tickets</button>
+      <button type="button" class="primary" id="btnPpt">Download PPT</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Before a file is loaded -->
+    <section id="empty" class="empty">
+      <label class="dropzone" id="dropzone">
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsm,.csv" multiple>
+        <span class="dz-fish" aria-hidden="true"></span>
+        <strong>Drop your tickets Excel here</strong>
+        <span class="dz-sub">or <u>choose a file</u> (.xlsx, .xls or .csv)</span>
+      </label>
+      <p class="hint">
+        The sheet needs <b>Modules</b> and <b>RCA Remarks</b> columns; <b>Product Version</b> is used when present.
+        Files are read inside your browser and are never uploaded anywhere.
+      </p>
+      <p class="error" id="error" role="alert" hidden></p>
+    </section>
+
+    <!-- After a file is loaded -->
+    <section id="report" hidden>
+      <div class="loaded">
+        <dl class="stats" id="stats"></dl>
+        <div class="source">
+          <span id="fileName"></span>
+          <label class="linkish">Load another file
+            <input type="file" id="fileInput2" accept=".xlsx,.xls,.xlsm,.csv" multiple>
+          </label>
+        </div>
+      </div>
+
+      <div class="workspace">
+        <nav class="modules" aria-label="Modules">
+          <h2>Modules</h2>
+          <ol id="moduleList"></ol>
+        </nav>
+        <div class="stage">
+          <div class="slide" id="slide" role="img"></div>
+          <div class="breakdown">
+            <h3 id="breakdownTitle"></h3>
+            <ul class="bars" id="boneBreakdown"></ul>
+          </div>
+        </div>
+      </div>
+
+      <section class="panel">
+        <h2>Root causes across all modules</h2>
+        <div class="split">
+          <ul class="bars" id="boneTotals"></ul>
+          <div class="scroll"><table class="heat" id="heatmap"></table></div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Tickets</h2>
+          <div class="filters">
+            <input type="search" id="search" placeholder="Search remarks or ticket ID" aria-label="Search tickets">
+            <select id="moduleFilter" aria-label="Filter by module"></select>
+            <select id="boneFilter" aria-label="Filter by bone"></select>
+          </div>
+        </div>
+        <p class="sub">If a remark landed on the wrong bone, change it here. The slides and the PPT update straight away.</p>
+        <div class="scroll"><table class="tickets" id="tickets"></table></div>
+        <p class="sub" id="ticketNote"></p>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="kwDialog" aria-labelledby="kwTitle">
+    <form method="dialog" id="kwForm">
+      <h2 id="kwTitle">Keywords for each bone</h2>
+      <p class="sub">
+        One keyword per line. <code>setting</code> matches the whole word only; <code>setting*</code> also matches
+        settings, setting’s and so on. Changes are saved in this browser. To change them for everyone, edit
+        <code>config.js</code> in the GitHub repository.
+      </p>
+      <div class="kw-grid" id="kwGrid"></div>
+      <div class="kw-actions">
+        <button type="button" class="ghost" id="kwReset">Reset to defaults</button>
+        <span class="spacer"></span>
+        <button type="button" class="ghost" id="kwCancel">Cancel</button>
+        <button type="submit" class="primary" id="kwSave">Save and re-sort</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script src="vendor/pptxgen.bundle.js"></script>
+  <script src="config.js"></script>
+  <script src="assets/fishbone-image.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
