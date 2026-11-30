@@ -1,17 +1,65 @@
 /*
- * Fishbone RCA settings. Edit this file in GitHub to change the defaults for
- * everyone (people can also change keywords in the page; that is saved in
- * their own browser only).
+ * Fishbone RCA settings. Edit this file in GitHub to change things for everyone.
+ *
+ * required_columns : the Excel must have ALL of these headers (letter case,
+ *                    spaces and brackets are ignored when matching).
+ * optional_columns : used when present.
+ *                    Status / Service Level -> only Closed L1/L2 tickets are kept.
+ *                    Ticket Type            -> adds the "Top 10 Ticket Types" slide.
+ *                    Assigned Team          -> adds the "Tickets assigned to Engg Team" slide.
  *
  * Keywords: "word" matches the whole word or phrase,
  *           "word*" matches anything starting with it (install* -> installed).
- * Remarks are checked against every bone; the bone with most keyword hits wins,
- * ties go to the bone listed first. No hit -> "Others".
+ * The bone with most keyword hits wins; ties go to the bone listed first;
+ * no hit -> "Others".
  *
- * Positions (text_box, title_box ...) are pixels on the 1120 x 633 fishbone
- * image: [x, y, width, height].
+ * text_box / title_box / ... are pixel positions on the 1120 x 633 fishbone image.
  */
 window.FISHBONE_CONFIG = {
+  "required_columns": {
+    "id": "Ticket ID",
+    "description": "Ticket Description",
+    "module": "Modules",
+    "remarks": "RCA Remarks",
+    "version": "Product Version",
+    "account": "Account Name (Ticket)"
+  },
+  "optional_columns": {
+    "status": [
+      "Status (Ticket)",
+      "Status",
+      "Ticket Status"
+    ],
+    "service_level": [
+      "Service Level",
+      "Support Level"
+    ],
+    "ticket_type": [
+      "Ticket Type",
+      "Request Type",
+      "Issue Type"
+    ],
+    "team": [
+      "Assigned Team",
+      "Assigned To Team",
+      "Engg Team",
+      "Engineering Team"
+    ]
+  },
+  "filters": {
+    "status": [
+      "Closed"
+    ],
+    "service_level": [
+      "Level 1 Technical Assistance",
+      "Level 2 Trouble Shooting"
+    ]
+  },
+  "deck_title": "RCA : Root Cause Analysis and Tickets Statistics",
+  "top_customers": 11,
+  "top_versions": 8,
+  "top_ticket_types": 10,
+  "issue_log_rows_height": 3.55,
   "reference_image_size": [
     1120,
     633
@@ -28,67 +76,6 @@ window.FISHBONE_CONFIG = {
     400,
     30
   ],
-  "filters": {
-    "status": [
-      "Closed"
-    ],
-    "service_level": [
-      "Level 1 Technical Assistance",
-      "Level 2 Trouble Shooting"
-    ]
-  },
-  "column_aliases": {
-    "module": [
-      "Modules",
-      "Module",
-      "Component",
-      "Product Module"
-    ],
-    "remarks": [
-      "RCA Remarks",
-      "RCA",
-      "Root Cause",
-      "Root Cause Remarks",
-      "Resolution Remarks"
-    ],
-    "status": [
-      "Status (Ticket)",
-      "Status",
-      "Ticket Status"
-    ],
-    "service_level": [
-      "Service Level",
-      "Support Level"
-    ],
-    "version": [
-      "Product Version",
-      "Epiplex Version",
-      "Version"
-    ],
-    "category": [
-      "RCA Category",
-      "Root Cause Category"
-    ],
-    "ticket_id": [
-      "Ticket Id",
-      "Ticket ID",
-      "Ticket No",
-      "Ticket Number",
-      "Request ID"
-    ],
-    "created": [
-      "Created Time",
-      "Created Date",
-      "Created On",
-      "Created",
-      "Open Date"
-    ],
-    "description": [
-      "Ticket Description",
-      "Description",
-      "Subject"
-    ]
-  },
   "ignore_remarks": [
     "na",
     "n/a",

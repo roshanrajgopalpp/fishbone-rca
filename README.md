@@ -1,66 +1,84 @@
-# Fishbone RCA
+# RCA Report Builder
 
-Upload a ticket export and get a PowerPoint with one fishbone slide per module.
+Upload a ticket export and get the complete RCA presentation:
 
-Everything runs in the browser: the Excel file is read on the user's own computer
-and is **never uploaded to any server**. GitHub only hosts the page.
+1. Title slide (with reporting period)
+2. Tickets Statistical Overview
+3. Top 10 Modules
+4. Tickets assigned to Engg Team *(only if the sheet has an **Assigned Team** column)*
+5. Top Customers (from **Account Name (Ticket)**)
+6. Version Wise Tickets
+7. Top 10 Ticket Types *(only if the sheet has a **Ticket Type** column)*
+8. For every module: **Fishbone** → **Repeated Issue log** → **Unique Issue log**
 
-## Put it online with GitHub Pages (free, about 5 minutes)
+You can **view the slides on the page** (with full-screen presenting) or **download the PPT**.
+Everything runs in the browser; the Excel file is never uploaded to any server.
 
-1. Sign in to [github.com](https://github.com) and click **New repository**.
-   Name it e.g. `fishbone-rca`, choose **Public**, and click **Create repository**.
-2. On the new repository page click **uploading an existing file**.
-   Drag in **everything inside this folder** (`index.html`, `app.js`, `styles.css`,
-   `config.js`, `README.md` and the `assets`, `vendor` and `tools` folders).
-   Click **Commit changes**.
-3. Go to **Settings → Pages**. Under *Build and deployment* choose
-   **Deploy from a branch**, branch **main**, folder **/ (root)**, then **Save**.
-4. After a minute or two the page is live at
-   `https://YOUR-USERNAME.github.io/fishbone-rca/`. Share that link with your team.
+## Required columns
 
-> The page address is public, but nobody can see anyone's ticket data:
-> the file never leaves the browser that opened it. A *private* repository
-> can only publish Pages on a paid GitHub plan.
+The sheet must have these headers (capitals, spaces and brackets are ignored):
+
+| Header | Used for |
+|---|---|
+| Ticket ID | Ref ID in the issue logs |
+| Ticket Description | Effect in the issue logs |
+| Modules | One fishbone + issue logs per module, Top 10 Modules |
+| RCA Remarks | Sorted onto the fishbone bones; RCA in the issue logs |
+| Product Version | Build No, Version Wise Tickets, Epiplex Version bone |
+| Account Name (Ticket) | Top Customers |
+
+If any are missing, the page says which ones and does not build the report.
+
+Optional: **Status (Ticket)** / **Service Level** (keeps only Closed L1/L2 tickets),
+**Ticket Type**, **Assigned Team**.
+
+## Deploy / update on GitHub Pages
+
+**Updating the existing `fishbone-rca` site:**
+
+1. Unzip this package.
+2. In the repository, click **Add file → Upload files**.
+3. Open the unzipped folder, select everything inside it (Ctrl+A) and drag it into the browser.
+   Files with the same names replace the old ones.
+4. Click **Commit changes**, wait 1–2 minutes, open the site and press **Ctrl+F5**.
+
+**New repository:** create a Public repository, upload as above, then
+**Settings → Pages → Deploy from a branch → main → / (root) → Save**.
 
 ## Using it
 
-1. Open the page and drop the tickets Excel on it (or click *choose a file*).
-2. Click a module to see its fishbone slide. Check the **Tickets** table at the
-   bottom and change any remark that landed on the wrong bone.
-3. Click **Download PPT**. **Download sorted tickets** gives an Excel showing
-   which bone every ticket went to.
+1. Drop the Excel on the page. Missing headers are reported straight away.
+2. Optional: open **Report details** and type the reporting period and the totals
+   (tickets handled, closed, assigned to engineering) from your full ticket report.
+3. **Presentation** tab: click thumbnails, use ← → keys, or **Present full screen**.
+4. **Tickets and bones** tab: fix any remark that landed on the wrong bone.
+5. **Download PPT**. **Download sorted tickets** gives an Excel showing the bone for each ticket.
 
-The sheet needs **Modules** and **RCA Remarks** columns. **Product Version**,
-**Ticket ID**, **Status (Ticket)** and **Service Level** are used when present
-(only Closed, Level 1 / Level 2 tickets are kept when those columns exist).
+## How tickets are grouped
 
-## Changing keywords
+* **Fishbone**: each RCA remark is sorted onto a bone by keywords (see `config.js`).
+* **Repeated Issue log**: the same root cause on 2 or more tickets of a module. Wording
+  variants count as the same cause ("Settings corrupted" = "Settings file corrupted").
+  Count = number of tickets; all their Ref IDs and builds are listed.
+* **Unique Issue log**: root causes seen on one ticket. Tickets with RCA "na" always appear here.
+* Long logs continue on "(contd.)" slides.
 
-- **For yourself:** click **Edit keywords** on the page. Saved in your browser only.
-- **For everyone:** edit `config.js` in GitHub (pencil icon), change a
-  `keywords` list, and commit. The site updates in about a minute.
+## Changing things
 
-`setting` matches the whole word only; `setting*` also matches *settings*,
-*setting's* and so on.
+* **Keywords** for everyone: edit `config.js` in GitHub. For yourself: **Edit keywords** on the page.
+* **Required headers, Top N counts, deck title**: `config.js`.
+* **Fishbone image**: open `tools/change-image.html` on the site.
 
-## Changing the fishbone image
-
-Open `tools/change-image.html` from the live site
-(`https://YOUR-USERNAME.github.io/fishbone-rca/tools/change-image.html`),
-pick the new image and replace `assets/fishbone-image.js` with the file it
-downloads.
-
-## Using it without the internet
-
-Download the repository (**Code → Download ZIP**), unzip it and double-click
-`index.html`. Everything it needs is in the folder.
-
-## What's inside
+## Files
 
 | File | Purpose |
 |---|---|
-| `index.html`, `styles.css`, `app.js` | The page |
-| `config.js` | Bones, keywords, column names, filters, text positions |
-| `assets/fishbone-image.js` | The fishbone background image |
-| `vendor/` | SheetJS (reads Excel) and PptxGenJS (writes PowerPoint) |
-| `tools/change-image.html` | Helper for swapping the background image |
+| `index.html`, `styles.css` | The page |
+| `app.js` | Upload, viewer, downloads |
+| `data.js` | Reads the Excel, checks headers, sorts and groups tickets |
+| `deck.js` | Decides what goes on every slide |
+| `render.js` | Draws slides on the page and writes the PPT |
+| `config.js` | Settings: headers, bones, keywords, positions |
+| `assets/` | Fishbone image and template backgrounds |
+| `vendor/` | SheetJS (Excel) and PptxGenJS (PowerPoint) |
+| `sample/sample_tickets.xlsx` | Test file (customer names are made up) |

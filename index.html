@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Fishbone RCA</title>
+  <title>RCA Report Builder</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐟</text></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,8 +19,8 @@
         <path d="M54 8l8 8-8 8z" class="head" />
       </svg>
       <div>
-        <h1>Fishbone RCA</h1>
-        <p>One fishbone slide per module, built from your ticket export</p>
+        <h1>RCA Report Builder</h1>
+        <p>Ticket statistics, fishbone and issue logs for every module, from one Excel export</p>
       </div>
     </div>
     <div class="actions" id="actions" hidden>
@@ -31,67 +31,99 @@
   </header>
 
   <main>
-    <!-- Before a file is loaded -->
+    <!-- ======================= Before a file is loaded ======================= -->
     <section id="empty" class="empty">
       <label class="dropzone" id="dropzone">
-        <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsm,.csv" multiple>
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsm,.csv">
         <span class="dz-fish" aria-hidden="true"></span>
-        <strong>Drop your tickets Excel here</strong>
+        <strong>Drop the tickets Excel here</strong>
         <span class="dz-sub">or <u>choose a file</u> (.xlsx, .xls or .csv)</span>
       </label>
-      <p class="hint">
-        The sheet needs <b>Modules</b> and <b>RCA Remarks</b> columns; <b>Product Version</b> is used when present.
-        Files are read inside your browser and are never uploaded anywhere.
-      </p>
-      <p class="error" id="error" role="alert" hidden></p>
+
+      <div class="error" id="error" role="alert" hidden></div>
+
+      <div class="needs">
+        <h2>The sheet must have these column headers</h2>
+        <ul class="checklist" id="requiredList"></ul>
+        <p class="hint">
+          Optional columns add more: <b>Ticket Type</b> adds the Top 10 Ticket Types slide, <b>Assigned Team</b> adds the
+          Tickets assigned to Engg Team slide, and <b>Status (Ticket)</b> / <b>Service Level</b> keep only Closed L1/L2 tickets.
+          Files are read inside your browser and are never uploaded anywhere.
+        </p>
+      </div>
     </section>
 
-    <!-- After a file is loaded -->
+    <!-- ======================= After a file is loaded ======================== -->
     <section id="report" hidden>
       <div class="loaded">
         <dl class="stats" id="stats"></dl>
         <div class="source">
           <span id="fileName"></span>
           <label class="linkish">Load another file
-            <input type="file" id="fileInput2" accept=".xlsx,.xls,.xlsm,.csv" multiple>
+            <input type="file" id="fileInput2" accept=".xlsx,.xls,.xlsm,.csv">
           </label>
         </div>
       </div>
 
-      <div class="workspace">
-        <nav class="modules" aria-label="Modules">
-          <h2>Modules</h2>
-          <ol id="moduleList"></ol>
-        </nav>
-        <div class="stage">
-          <div class="slide" id="slide" role="img"></div>
-          <div class="breakdown">
-            <h3 id="breakdownTitle"></h3>
-            <ul class="bars" id="boneBreakdown"></ul>
-          </div>
-        </div>
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" id="tabSlides" aria-selected="true" aria-controls="panelSlides">Presentation</button>
+        <button type="button" role="tab" id="tabTickets" aria-selected="false" aria-controls="panelTickets">Tickets and bones</button>
       </div>
 
-      <section class="panel">
-        <h2>Root causes across all modules</h2>
-        <div class="split">
-          <ul class="bars" id="boneTotals"></ul>
-          <div class="scroll"><table class="heat" id="heatmap"></table></div>
+      <!-- Presentation -->
+      <section id="panelSlides" role="tabpanel" aria-labelledby="tabSlides">
+        <details class="details-form" id="detailsForm">
+          <summary>Report details <span class="sub-inline">period and ticket totals for the first slides</span></summary>
+          <div class="form-grid">
+            <label>Reporting period
+              <input type="text" id="period" placeholder="e.g. Oct 2025 to Mar 2026">
+            </label>
+            <label>Total tickets handled
+              <input type="number" min="0" id="figHandled" placeholder="optional">
+            </label>
+            <label>Total tickets closed
+              <input type="number" min="0" id="figClosed" placeholder="optional">
+            </label>
+            <label>Assigned to Engineering
+              <input type="number" min="0" id="figAssigned" placeholder="optional">
+            </label>
+          </div>
+          <p class="sub">These totals come from your full ticket report, not the RCA sheet. If you leave them empty, the
+            overview slide shows figures from the RCA sheet instead.</p>
+        </details>
+
+        <div class="viewer" id="viewer">
+          <ol class="thumbs" id="thumbs" aria-label="Slides"></ol>
+          <div class="stagewrap">
+            <div class="stage" id="stage" tabindex="0" aria-live="polite"></div>
+            <div class="nav">
+              <button type="button" class="ghost" id="prev" aria-label="Previous slide">Previous</button>
+              <span id="counter"></span>
+              <button type="button" class="ghost" id="next" aria-label="Next slide">Next</button>
+              <span class="spacer"></span>
+              <select id="jump" aria-label="Go to module"></select>
+              <button type="button" class="ghost" id="present">Present full screen</button>
+            </div>
+            <p class="sub" id="notes"></p>
+          </div>
         </div>
       </section>
 
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Tickets</h2>
-          <div class="filters">
-            <input type="search" id="search" placeholder="Search remarks or ticket ID" aria-label="Search tickets">
-            <select id="moduleFilter" aria-label="Filter by module"></select>
-            <select id="boneFilter" aria-label="Filter by bone"></select>
+      <!-- Tickets -->
+      <section id="panelTickets" role="tabpanel" aria-labelledby="tabTickets" hidden>
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Tickets</h2>
+            <div class="filters">
+              <input type="search" id="search" placeholder="Search remarks, ticket ID or customer" aria-label="Search tickets">
+              <select id="moduleFilter" aria-label="Filter by module"></select>
+              <select id="boneFilter" aria-label="Filter by bone"></select>
+            </div>
           </div>
+          <p class="sub">If a remark landed on the wrong bone, change it here. The slides and the PPT update straight away.</p>
+          <div class="scroll"><table class="tickets" id="tickets"></table></div>
+          <p class="sub" id="ticketNote"></p>
         </div>
-        <p class="sub">If a remark landed on the wrong bone, change it here. The slides and the PPT update straight away.</p>
-        <div class="scroll"><table class="tickets" id="tickets"></table></div>
-        <p class="sub" id="ticketNote"></p>
       </section>
     </section>
   </main>
@@ -109,7 +141,7 @@
         <button type="button" class="ghost" id="kwReset">Reset to defaults</button>
         <span class="spacer"></span>
         <button type="button" class="ghost" id="kwCancel">Cancel</button>
-        <button type="submit" class="primary" id="kwSave">Save and re-sort</button>
+        <button type="submit" class="primary">Save and re-sort</button>
       </div>
     </form>
   </dialog>
@@ -120,6 +152,10 @@
   <script src="vendor/pptxgen.bundle.js"></script>
   <script src="config.js"></script>
   <script src="assets/fishbone-image.js"></script>
+  <script src="assets/template-images.js"></script>
+  <script src="data.js"></script>
+  <script src="deck.js"></script>
+  <script src="render.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
