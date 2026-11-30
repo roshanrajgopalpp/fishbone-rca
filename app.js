@@ -235,7 +235,7 @@
           const runs = b.lines.map((l, i) => ({ text: l, options: { breakLine: i < b.lines.length - 1 || b.more > 0, paraSpaceAfter: 3 } }));
           if (b.more) runs.push({ text: `+${b.more} more in notes`, options: { fontSize: 8, italic: true, color: "595959" } });
           s.addText(runs, { x: b.x, y: b.y, w: b.w, h: b.h, fontFace: font, fontSize: b.size, color: "000000", valign: "top",
-            margin: 3, fill: { color: "FFFFFF", transparency: 30 }, isTextBox: true });
+            margin: 3, isTextBox: true });
         }
         s.addNotes(L.notes);
       }

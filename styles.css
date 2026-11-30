@@ -139,7 +139,7 @@ main { padding: 24px clamp(16px, 4vw, 40px) 64px; max-width: 1480px; margin: 0 a
 .slide .t { position: absolute; display: flex; align-items: center; white-space: nowrap; font-weight: 700; color: #c00000; line-height: 1.1; }
 .slide .t.title { justify-content: center; }
 .slide .box {
-  position: absolute; background: rgba(255, 255, 255, .7); padding: .27cqw .38cqw; line-height: 1.2; overflow: hidden;
+  position: absolute; background: transparent; padding: .27cqw .38cqw; line-height: 1.2; overflow: hidden;
 }
 .slide .box p { margin: 0 0 .32cqw; overflow-wrap: anywhere; }
 .slide .box .more { color: #595959; font-style: italic; }
