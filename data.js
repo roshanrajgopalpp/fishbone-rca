@@ -106,14 +106,63 @@ window.RCA = window.RCA || {};
    * the most common wording is shown. Largest group first.
    */
   function effectGroups(list) {
-    const m = new Map();
+    return groupSimilar(list, (t) => t.effect)
+      .map((g) => ({ text: mode(g.map((t) => t.effect)), n: g.length, tickets: g }));
+  }
+
+  /**
+   * Groups items whose text means the same thing:
+   *   1. same key words ("Settings corrupted" = "Corrupted settings file")
+   *   2. then merges groups whose key words mostly overlap
+   *      ("Unable to save capture file" ~ "Capture file not saved")
+   * Largest group first.
+   */
+  function groupSimilar(list, textOf) {
+    const byKey = new Map();
     for (const t of list) {
-      const k = remarkKey(t.effect);
-      if (!m.has(k)) m.set(k, []);
-      m.get(k).push(t);
+      const k = remarkKey(textOf(t));
+      if (!byKey.has(k)) byKey.set(k, []);
+      byKey.get(k).push(t);
     }
-    return [...m.values()].map((g) => ({ text: mode(g.map((t) => t.effect)), n: g.length, tickets: g }))
-      .sort((a, b) => b.n - a.n);
+    const groups = [...byKey.entries()].map(([k, items]) => ({ words: new Set(k.split(" ").filter((w) => w.length > 2)), items }))
+      .sort((a, b) => b.items.length - a.items.length);
+    const merged = [];
+    for (const g of groups) {
+      const target = merged.find((m) => similar(m.words, g.words));
+      if (target) { target.items.push(...g.items); g.words.forEach((w) => target.words.add(w)); }
+      else merged.push({ words: new Set(g.words), items: [...g.items] });
+    }
+    return merged.map((m) => m.items).sort((a, b) => b.length - a.length);
+  }
+
+  function similar(a, b) {
+    if (!a.size || !b.size) return false;
+    let common = 0;
+    for (const w of a) if (b.has(w)) common++;
+    const small = Math.min(a.size, b.size);
+    // most words shared (Jaccard >= 0.6), or the shorter text fully contained in the longer one
+    return common / (a.size + b.size - common) >= 0.6 || (small >= 2 && common === small);
+  }
+
+  /** Short factor label for a bone: "We have found that the settings were corrupted." -> "Settings were corrupted" */
+  function factorLabel(text, max = 48) {
+    let t = String(text).split(/(?<=[.;!?])\s+|\n/)[0].replace(/[.;!?]+$/, "").trim();
+    t = t.replace(/^(we have found that|we have verified that|we have|we've|we|it was found that|it was observed that|found that|observed that|the issue was|issue was|this was|this is|due to|because of|because|as)\s+/i, "");
+    t = t.replace(/\s+/g, " ");
+    if (t.length > max) {
+      const cut = t.slice(0, max);
+      const sp = cut.lastIndexOf(" ");
+      t = (sp > 20 ? cut.slice(0, sp) : cut).replace(/[,\s]+$/, "") + "…";
+    }
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+
+  /** Consolidated factors for one bone: [{label, n, full}] most frequent first. */
+  function boneFactors(boneTickets) {
+    return groupSimilar(boneTickets, (t) => t.remarks).map((g) => {
+      const full = mode(g.map((t) => t.remarks));
+      return { label: factorLabel(full), full, n: g.length };
+    });
   }
 
   /**
@@ -172,16 +221,28 @@ window.RCA = window.RCA || {};
   // "Settings corrupted" / "Settings file corrupted" / "Corrupted settings" -> same key
   // "ELMS down" / "ELMS server down" / "ELMS was down"                       -> same key
   const STOP = new Set(["a", "an", "the", "is", "was", "were", "has", "have", "had", "been", "got", "get", "of",
-    "in", "on", "to", "for", "with", "and", "it", "its", "file", "files", "are", "server"]);
+    "in", "on", "to", "for", "with", "and", "it", "its", "file", "files", "are", "server", "issue", "issues",
+    "problem", "problems", "the", "while", "when", "during", "be", "being", "user", "users", "able"]);
   function remarkKey(text) {
     const t = String(text).toLowerCase()
       .replace(/\b(log|sign)\s*-?\s*(on|in)\b/g, "login")   // log on / logon / log in / sign-in -> login
-      .replace(/\bnot able to\b|\bcannot\b|\bcan't\b|\bcan not\b/g, "unable to");
-    const words = (t.match(/[a-z0-9]+/g) || [])
-      .filter((w) => !STOP.has(w))
-      .map((w) => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w));
+      .replace(/\bnot able to\b|\bcannot\b|\bcan't\b|\bcan not\b|\bfailed to\b|\bfails to\b|\bnot\b/g, "unable");
+    const words = (t.match(/[a-z0-9]+/g) || []).filter((w) => !STOP.has(w)).map(stem);
     return [...new Set(words)].sort().join(" ") || String(text).toLowerCase();
   }
+
+  // light stemming: saved/save/saving -> sav, finalised/finalize -> finaliz, corrupted -> corrupt
+  function stem(w) {
+    if (w.length <= 3 || /^\d/.test(w)) return w;
+    w = w.replace(/is(e|ed|es|ing|ation)$/, "iz$1");
+    if (w.length > 5 && w.endsWith("ing")) w = w.slice(0, -3);
+    else if (w.length > 4 && w.endsWith("ed")) w = w.slice(0, -2);
+    else if (w.length > 4 && w.endsWith("es")) w = w.slice(0, -2);
+    else if (w.length > 4 && w.endsWith("s")) w = w.slice(0, -1);
+    if (w.length > 3 && w.endsWith("e")) w = w.slice(0, -1);
+    return w;
+  }
+
 
   const isNA = (v, cfg) => isExcludedRca(v, cfg);
 
@@ -200,25 +261,20 @@ window.RCA = window.RCA || {};
 
   /** Issue-log rows for one module: same root cause => one row with all ticket IDs. */
   function issueGroups(moduleTickets, cfg) {
-    const groups = new Map();
-    let naCount = 0;
-    for (const t of moduleTickets) {
-      // tickets without an RCA are never merged: each gets its own row
-      const k = isNA(t.remarks, cfg) ? "__na__" + naCount++ : remarkKey(t.remarks);
-      if (!groups.has(k)) groups.set(k, []);
-      groups.get(k).push(t);
-    }
-    return [...groups.values()].map((g) => {
-      const rcaText = mode(g.map((t) => t.remarks));
-      const effects = g.map((t) => t.effect).filter(Boolean);
+    // every ticket's effect is shown in its consolidated wording (same as on the fishbone)
+    const effectOf = new Map();
+    for (const e of effectGroups(moduleTickets)) for (const t of e.tickets) effectOf.set(t, e.text);
+    return groupSimilar(moduleTickets, (t) => t.remarks).map((g) => {
+      const effects = g.map((t) => effectOf.get(t) || t.effect).filter(Boolean);
       return {
         n: g.length,
         ids: g.map((t) => t.id).join("\n"),
         build: [...new Set(g.map((t) => verLabel(t.version)).filter(Boolean))].join("\n"),
-        rca: isNA(rcaText, cfg) ? "NA" : rcaText,
-        effect: effects.length ? mode(effects) : "",
+        rca: mode(g.map((t) => t.remarks)),
+        effect: effects.length ? [...new Set(effects)].slice(0, 2).join(" / ") : "",
+        module: g[0].module,
       };
-    });
+    }).sort((a, b) => b.n - a.n);
   }
 
   /** Remarks for one bone: unique (wording variants merged), most frequent first. */
@@ -243,5 +299,5 @@ window.RCA = window.RCA || {};
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }
 
-  Object.assign(RCA, { readTickets, isExcludedRca, effectGroups, computeStats, makeClassifier, issueGroups, boneRemarks, countBy, remarkKey, isNA, mode, verLabel });
+  Object.assign(RCA, { readTickets, isExcludedRca, effectGroups, groupSimilar, factorLabel, boneFactors, computeStats, makeClassifier, issueGroups, boneRemarks, countBy, remarkKey, isNA, mode, verLabel });
 })(window.RCA);

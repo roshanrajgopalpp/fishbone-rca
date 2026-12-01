@@ -231,14 +231,21 @@
 
   function effectsTable() {
     const rows = [];
-    for (const m of [...new Set(tickets.map((t) => t.module))]) {
-      for (const e of RCA.effectGroups(tickets.filter((t) => t.module === m))) {
-        const causes = RCA.countBy(e.tickets, (t) => t.remarks).slice(0, 2).map(([r, n]) => esc(r) + (n > 1 ? ` (×${n})` : ""));
-        const bones = RCA.countBy(e.tickets, (t) => t.bone).map(([bn]) => `<span class="dot" style="background:${boneColor(bn)}" title="${esc(bn)}"></span>`).join("");
-        rows.push(`<tr><td>${esc(m)}</td><td>${esc(e.text)}</td><td class="num">${e.n}</td><td>${bones}${causes.join("; ")}</td></tr>`);
+    for (const p of RCA.rcaPlan(tickets, cfg)) {
+      const fish = new Set(p.fishbones);
+      for (const e of p.effects) {
+        const factors = RCA.boneFactors(e.tickets).slice(0, 3)
+          .map((f) => `<span class="dot" style="background:${boneColor(mode(f, e))}"></span>${esc(f.label)}${f.n > 1 ? ` (×${f.n})` : ""}`);
+        const where = fish.has(e) ? `<span class="pill on">Fishbone</span>` : `<span class="pill">${p.small ? "Other modules log" : "Issue log only"}</span>`;
+        rows.push(`<tr><td>${esc(p.module)}</td><td>${esc(e.text)}</td><td class="num">${e.n}</td><td>${factors.join("<br>")}</td><td>${where}</td></tr>`);
       }
     }
-    return `<div class="scroll"><table class="mini-table effects"><thead><tr><th>Module</th><th>Issue effect</th><th>Tickets</th><th>Main root causes</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+    return `<div class="scroll"><table class="mini-table effects"><thead><tr><th>Module</th><th>Issue effect</th><th>Tickets</th><th>Main factors</th><th>In the PPT</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+  }
+  // bone of the tickets behind one factor (for the coloured dot)
+  function mode(f, e) {
+    const t = e.tickets.find((x) => x.remarks === f.full);
+    return t ? t.bone : cfg.fallback_category;
   }
 
   function renderDashboard() {
@@ -249,7 +256,7 @@
       kpi("Tickets considered for RCA", T, S.period || "RCA Remarks = N/A are left out", C.teal) +
       (S.has.status ? kpi("Tickets closed", S.closed, `${pct(S.closed, T)} of these tickets`, C.red) : "") +
       (S.has.engg ? kpi("Assigned to engineering", S.engg, `${pct(S.engg, T)} had Engg Involved = Yes`, C.orange) : "") +
-      kpi("Issue effects", S.effects.length, "one fishbone each, per module", C.gold) +
+      kpi("Issue effects", S.effects.length, "recurring ones get a fishbone", C.gold) +
       kpi("Modules", S.modules.length, "", "1A1A8C");
 
     const mods = S.modules.slice(0, cfg.top_modules);
@@ -289,7 +296,7 @@
       RCA.chartSVG({ t: "bar", dir: "v", w: 13, h: 5.2, labels: types.map((x) => x[0]), values: types.map((x) => x[1]),
         colors: BAR, labelPos: "outEnd", label: "Tickets per ticket type" }), true);
     html += panel("Issue effects by module",
-      "Each row is one fishbone slide: the effect sits at the fish head, the root causes on the bones.",
+      "Recurring effects get a fishbone (effect at the head, factors on the bones); one-off effects appear in the issue log only.",
       effectsTable(), true);
     $("#dash").innerHTML = html;
   }

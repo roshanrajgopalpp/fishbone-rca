@@ -9,9 +9,15 @@
  * excluded_rca_values : tickets whose RCA Remarks is one of these (or empty) are
  *           ignored completely - they appear on no slide and in no figure.
  *
- * Fishbone: one slide per module AND issue effect. The issue effect is written
- *           at the fish head (effect_box, pixels on the 1120 x 633 image) and the
- *           RCA remarks of those tickets are sorted onto the bones by keyword.
+ * Consolidation (keeps the deck short):
+ *   - Similar issue effects are merged ("Capture file not saved" ~ "Unable to save capture").
+ *   - A fishbone is made for each issue effect that has at least min_tickets_per_fishbone
+ *     tickets, at most max_fishbones_per_module per module. The effect is written under the
+ *     fish head (effect_box); the RCA remarks of those tickets become short factors on the bones.
+ *   - Each module gets ONE issue log (all its tickets, recurring factors first).
+ *   - Modules with fewer than min_tickets_for_module_slides tickets get no slides of their own;
+ *     they share one "Other modules" issue log at the end.
+ *   - module_order: "excel" (order in the sheet) or "count" (most tickets first).
  *
  * Optional columns add figures when present:
  *   Status (Ticket) -> "Total No of Tickets Closed" (closed_status_values)
@@ -157,6 +163,10 @@ window.FISHBONE_CONFIG = {
   "top_ticket_types": 10,
   "top_versions": 8,
   "issue_log_rows_height": 3.55,
+  "module_order": "excel",
+  "min_tickets_per_fishbone": 2,
+  "max_fishbones_per_module": 2,
+  "min_tickets_for_module_slides": 2,
   "reference_image_size": [
     1120,
     633
@@ -173,11 +183,15 @@ window.FISHBONE_CONFIG = {
     400,
     30
   ],
-  "effect_box": [884, 442, 228, 158],
-  "effect_box_color": "010E42",
+  "effect_box": [
+    878,
+    474,
+    236,
+    150
+  ],
   "effect_not_given": "Effect not specified",
   "max_items_per_bone": 3,
-  "max_versions": 5,
+  "max_versions": 3,
   "fallback_category": "Others",
   "categories": [
     {

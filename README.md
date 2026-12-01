@@ -9,11 +9,16 @@ Upload the ticket Excel and get the complete RCA presentation, plus a dashboard 
   If any are missing, the page names them and builds nothing.
 * **Tickets whose RCA Remarks is N/A** (also NA, n/a, Not Applicable, or empty) **are ignored completely**:
   they appear in no figure and on no slide. The page says how many were ignored.
-* **Fishbone = one per module and issue effect.** Tickets are segregated by module, then by Issue Effect.
-  Each group gets its own fishbone: the **Issue Effect is written at the fish head (EFFECT)** and the
-  **RCA Remarks** of those tickets are sorted onto the bones.
-  Example: effect "Unable to log on to Epiplex", cause "ELMS down" on the System Environment bone.
-  Effects worded slightly differently are merged ("log on" = "logon" = "log in", "not able to" = "unable to").
+* **Consolidated fishbones** (keeps the deck short and easy to present):
+  * Similar issue effects are merged ("Capture save issue" = "Capture file not saved" = "Unable to save the capture").
+  * A fishbone is made only for an effect that **recurs** (2+ tickets), at most 2 per module.
+  * The **issue effect is written under the fish head** in bold black, with no background.
+  * The bones show **short consolidated factors** from the RCA Remarks, e.g. "Settings corrupted (×8)",
+    "ELMS down (×6)". Full remarks are in the speaker notes.
+  * Each module gets **one issue log** (Count · Ref ID · Build No · Factors · Effect), recurring factors first.
+  * Modules with a single ticket share one **"Other modules"** issue log at the end.
+  * All limits are in `config.js` (`min_tickets_per_fishbone`, `max_fishbones_per_module`,
+    `min_tickets_for_module_slides`, `max_items_per_bone`).
 
 ## Slides
 
@@ -26,7 +31,7 @@ Upload the ticket Excel and get the complete RCA presentation, plus a dashboard 
 | Top 10 Customers | Tickets per Account Name (Ticket) |
 | Version Wise Tickets | Table, pie chart, top version named |
 | Top 10 Ticket Types | Only if a **Ticket Type** column exists |
-| Per module | One fishbone per issue effect, then Repeated and Unique Issue logs (Effect column = Issue Effect) |
+| Per module | A fishbone for each recurring issue effect, then one Issue log; single-ticket modules in one "Other modules" log |
 
 Optional columns: Status (Ticket), Engg Involved, Ticket Type, Assigned Team, Created Time.
 
@@ -72,4 +77,4 @@ Optional columns: Status (Ticket), Engg Involved, Ticket Type, Assigned Team, Cr
 | `config.js` | Settings: headers, bones, keywords, positions |
 | `assets/` | Fishbone image and template backgrounds |
 | `vendor/` | SheetJS (Excel) and PptxGenJS (PowerPoint) |
-| `sample/sample_tickets_with_effect.xlsx` | Test file: your 49 RCA tickets with a made-up Account Name and Issue Effect |
+| `sample/sample_tickets.xlsx` | Test file: your 49 RCA tickets with made-up Account Name and Issue Effect values |

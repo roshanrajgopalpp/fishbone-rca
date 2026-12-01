@@ -173,25 +173,37 @@ window.RCA = window.RCA || {};
       ] });
     }
 
-    // RCA section: per module, one fishbone per issue effect, then the issue logs
-    const tickets = all;
-    const modules = [...new Set(tickets.map((t) => t.module))];
-
-    // 8+. Per module: fishbone, repeated issue log, unique issue log -------------
-    for (const m of modules) {
-      const mt = tickets.filter((t) => t.module === m);
-      for (const eff of RCA.effectGroups(mt)) slides.push(fishboneSlide(m, eff.tickets, cfg, eff.text));
-      const groups = RCA.issueGroups(mt, cfg);
-      const repeated = groups.filter((g) => g.n > 1).sort((a, b) => b.n - a.n);
-      const unique = groups.filter((g) => g.n === 1);
-      issueLogSlides(slides, m, "Repeated", repeated, cfg);
-      issueLogSlides(slides, m, "Unique", unique, cfg);
+    // RCA section ---------------------------------------------------------------
+    //   per module: a fishbone for each recurring issue effect (max 2), then one issue log
+    //   modules with a single ticket: one combined "Other modules" issue log at the end
+    const others = [];
+    for (const p of rcaPlan(all, cfg)) {
+      if (p.small) { others.push(...RCA.issueGroups(p.tickets, cfg)); continue; }
+      for (const e of p.fishbones) slides.push(fishboneSlide(p.module, e.tickets, cfg, e.text));
+      issueLogSlides(slides, p.module, RCA.issueGroups(p.tickets, cfg), cfg, false);
     }
+    if (others.length) issueLogSlides(slides, "Other modules", others, cfg, true);
     return slides;
   }
 
+  /** Which fishbones and logs each module gets (also used by the dashboard). */
+  function rcaPlan(tickets, cfg) {
+    const modules = [...new Set(tickets.map((t) => t.module))];
+    if (cfg.module_order === "count") {
+      const n = (m) => tickets.filter((t) => t.module === m).length;
+      modules.sort((a, b) => n(b) - n(a));
+    }
+    return modules.map((m) => {
+      const mt = tickets.filter((t) => t.module === m);
+      const effects = RCA.effectGroups(mt);
+      const small = mt.length < cfg.min_tickets_for_module_slides;
+      const fishbones = small ? [] : effects.filter((e) => e.n >= cfg.min_tickets_per_fishbone).slice(0, cfg.max_fishbones_per_module);
+      return { module: m, tickets: mt, effects, fishbones, small };
+    });
+  }
+
   // ---------------------------------------------------------------------------
-  // Fishbone slide (positions come from config.js, in pixels of the image)
+  // Fishbone slide: issue effect at the head, consolidated factors on the bones
   // ---------------------------------------------------------------------------
   function fitText(lines, w, h) {
     for (const size of [11, 10, 9]) {
@@ -199,44 +211,43 @@ window.RCA = window.RCA || {};
       const n = lines.reduce((a, l) => a + Math.ceil(Math.max(1, l.length) / perLine), 0);
       if ((n * size * 1.22) / 72 + (lines.length * 3) / 72 + 0.1 <= h) return { size, lines };
     }
-    const limit = Math.floor((w * 72) / (9 * 0.52)) * 3;
-    return { size: 9, lines: lines.map((l) => (l.length > limit ? l.slice(0, limit - 1).trimEnd() + "…" : l)) };
+    const limit = Math.floor((w * 72) / (9 * 0.52)) * 2;
+    return { size: 9, lines: lines.map((l) => shorten(l, limit)) };
   }
 
   function fishboneSlide(name, mt, cfg, effect) {
     const [RW, RH] = cfg.reference_image_size;
     const sx = W / RW, sy = H / RH;
-    const upper = name.toUpperCase();
     const [tx, ty, tw, th] = cfg.title_box;
     const [rx, ry, rw, rh] = cfg.recurrence_box;
+    const upper = name.toUpperCase();
     const els = [
-      { t: "text", x: tx * sx, y: ty * sy, w: tw * sx, h: th * sy, text: upper, size: upper.length <= 24 ? 36 : 28,
-        bold: true, font: "fish", color: C.fishRed, align: "center", valign: "middle", nowrap: true },
+      title(name, tx * sx, ty * sy, tw * sx, th * sy, upper.length <= 22 ? 30 : 24, "center"),
       { t: "text", x: rx * sx, y: ry * sy, w: rw * sx, h: rh * sy, text: `Recurrence-${mt.length}`, size: 18,
         bold: true, font: "fish", color: C.fishRed, valign: "middle", nowrap: true },
     ];
-    // Issue effect at the fish head
+
+    // Issue effect under the fish head: no background, bold black text
     const [ex, ey, ew, eh] = cfg.effect_box;
-    const eText = shorten(effect, 150);
-    const eSize = [14, 13, 12, 11, 10].find((sz) => {
-      const perLine = Math.floor((ew * sx * 72) / (sz * 0.55));
-      return Math.ceil(eText.length / perLine) * sz * 1.25 / 72 + 0.15 <= eh * sy;
-    }) || 9;
-    els.push({ t: "rect", x: ex * sx, y: ey * sy, w: ew * sx, h: eh * sy, fill: cfg.effect_box_color, radius: 0.08 });
+    const eText = shorten(effect, 110);
+    const eSize = [16, 14, 13, 12, 11].find((sz) => {
+      const perLine = Math.floor((ew * sx * 72) / (sz * 0.56));
+      return Math.ceil(eText.length / perLine) * sz * 1.25 / 72 + 0.12 <= eh * sy;
+    }) || 10;
     els.push({ t: "text", x: ex * sx, y: ey * sy, w: ew * sx, h: eh * sy, text: eText, size: eSize, bold: true,
-      font: "fish", color: "FFFFFF", align: "center", valign: "middle" });
+      font: "fish", color: "000000", align: "center", valign: "top" });
 
     const notes = [`${name} – Recurrence ${mt.length}`, `Issue effect: ${effect}`, ""];
     for (const cat of cfg.categories) {
-      const remarks = RCA.boneRemarks(mt.filter((t) => t.bone === cat.name), cfg);
+      const factors = RCA.boneFactors(mt.filter((t) => t.bone === cat.name));
       const lines = [];
       if (cat.show_versions) {
-        const vers = [...new Set(mt.map((t) => t.version).filter(Boolean))];
+        const vers = RCA.countBy(mt, (t) => t.version).map((v) => v[0]);
         lines.push(...vers.slice(0, cfg.max_versions));
         if (vers.length) notes.push("Product versions: " + vers.join(", "));
       }
-      lines.push(...remarks.slice(0, cfg.max_items_per_bone));
-      if (remarks.length) { notes.push(cat.name + ":"); remarks.forEach((r) => notes.push("   - " + r)); }
+      lines.push(...factors.slice(0, cfg.max_items_per_bone).map((f) => f.label + (f.n > 1 ? ` (×${f.n})` : "")));
+      if (factors.length) { notes.push(cat.name + ":"); factors.forEach((f) => notes.push(`   - ${f.full}${f.n > 1 ? ` (${f.n} tickets)` : ""}`)); }
       if (!lines.length) continue;
       if (cat.label_on_image === false && cat.label) {
         els.push({ t: "text", x: cat.label[0] * sx, y: cat.label[1] * sy, w: 1.0, h: 0.3, text: cat.name, size: 12,
@@ -244,52 +255,53 @@ window.RCA = window.RCA || {};
       }
       const [bx, by, bw, bh] = cat.text_box;
       const fit = fitText(lines, bw * sx, bh * sy);
-      const more = Math.max(0, remarks.length - cfg.max_items_per_bone);
+      const more = Math.max(0, factors.length - cfg.max_items_per_bone);
       els.push({ t: "text", x: bx * sx, y: by * sy, w: bw * sx, h: bh * sy, paragraphs: fit.lines, size: fit.size,
-        font: "fish", color: "000000", paraSpace: 3,
-        more: more ? `+${more} more in notes` : "" });
+        font: "fish", color: "000000", paraSpace: 3, more: more ? `+${more} more in notes` : "" });
     }
     return { name: `${name} – ${shorten(effect, 40)}`, bg: "fishbone", els, notes: notes.join("\n"), module: name, effect };
   }
 
   // ---------------------------------------------------------------------------
-  // Repeated / Unique issue logs (split over several slides when long)
+  // Issue log: one per module (recurring factors first), split only when long
   // ---------------------------------------------------------------------------
-  function rowHeight(g) {
+  function rowHeight(g, withModule) {
+    const cpl = withModule ? 44 : 52; // characters per line in the Factors / Effect columns
     const lines = Math.max(g.ids.split("\n").length, g.build.split("\n").length,
-      Math.ceil(g.rca.length / 52), Math.ceil(g.effect.length / 52));
+      Math.ceil(g.rca.length / cpl), Math.ceil(g.effect.length / cpl), withModule ? Math.ceil(g.module.length / 16) : 1);
     return Math.max(0.42, 0.2 * lines + 0.14);
   }
 
-
-  function issueLogSlides(slides, module, kind, groups, cfg) {
+  function issueLogSlides(slides, module, groups, cfg, withModule) {
     if (!groups.length) return;
     const budget = cfg.issue_log_rows_height;
     const pages = [];
     let cur = [], used = 0;
     for (const g0 of groups) {
-      const g = { ...g0, effect: shorten(g0.effect, 170) };
-      const h = rowHeight(g);
+      const g = { ...g0, rca: shorten(g0.rca, 160), effect: shorten(g0.effect, 160) };
+      const h = rowHeight(g, withModule);
       if (cur.length && used + h > budget) { pages.push(cur); cur = []; used = 0; }
       cur.push(g);
       used += h;
     }
     pages.push(cur);
+    const head = withModule ? ["Module", "Count", "Ref ID", "Build No", "Factors", "Effect"] : ["Count", "Ref ID", "Build No", "Factors", "Effect"];
+    const colW = withModule ? [1.9, 0.75, 1.1, 1.2, 3.66, 3.65] : [0.85, 1.25, 1.45, 4.35, 4.36];
     pages.forEach((page, pi) => {
-      const notes = [`${module} – ${kind.toLowerCase()} issues`, ""];
-      page.forEach((g) => notes.push(`${g.n} ticket(s) [${g.ids.replace(/\n/g, ", ")}]: ${g.rca} → ${g.effect}`));
-      slides.push({ name: `${module} – ${kind.toLowerCase()} issues${pi ? " (contd.)" : ""}`, bg: "timeline", module,
+      const notes = [`${module} – issue log`, ""];
+      page.forEach((g) => notes.push(`${withModule ? g.module + ": " : ""}${g.n} ticket(s) [${g.ids.replace(/\n/g, ", ")}]: ${g.rca} → ${g.effect}`));
+      slides.push({ name: `${module} – issue log${pi ? " (contd.)" : ""}`, bg: "timeline", module: withModule ? null : module,
         notes: notes.join("\n"), els: [
-          title(`${kind} Issue log${pi ? " (contd.)" : ""}`, 2.2, 1.2, 10.4, 0.9, 28, "center"),
+          title(`Issue log${pi ? " (contd.)" : ""}`, 2.2, 1.2, 10.4, 0.9, 28, "center"),
           { t: "rect", x: 0.55, y: 2.78, w: 12.26, h: 0.42, fill: C.red },
           { t: "text", x: 0.55, y: 2.78, w: 12.26, h: 0.42, text: module, size: 16, bold: true, font: "body",
             color: C.white, align: "center", valign: "middle" },
-          { t: "table", x: 0.55, y: 3.3, w: 12.26, colW: [0.85, 1.25, 1.45, 4.35, 4.36], size: 11, header: true,
-            centerCols: [0, 1, 2], rowH: [0.36, ...page.map(rowHeight)],
-            rows: [["Count", "Ref ID", "Build No", "RCA", "Effect"], ...page.map((g) => [String(g.n), g.ids, g.build, g.rca, g.effect])] },
+          { t: "table", x: 0.55, y: 3.3, w: 12.26, colW, size: withModule ? 10 : 11, header: true,
+            centerCols: withModule ? [1, 2, 3] : [0, 1, 2], rowH: [0.36, ...page.map((g) => rowHeight(g, withModule))],
+            rows: [head, ...page.map((g) => [...(withModule ? [g.module] : []), String(g.n), g.ids, g.build, g.rca, g.effect])] },
         ] });
     });
   }
 
-  Object.assign(RCA, { buildDeck, SLIDE_W: W, SLIDE_H: H, COLORS: C, FONTS: FONT, BAR_COLORS: BAR });
+  Object.assign(RCA, { buildDeck, rcaPlan, SLIDE_W: W, SLIDE_H: H, COLORS: C, FONTS: FONT, BAR_COLORS: BAR });
 })(window.RCA);
