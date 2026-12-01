@@ -44,6 +44,7 @@ window.RCA = window.RCA || {};
       case "bar":
         return `<svg class="el" style="${box(e)}" viewBox="0 0 ${e.w * 100} ${e.h * 100}" aria-hidden="true">${e.dir === "v" ? vbarSVG(e) : hbarSVG(e)}</svg>`;
       case "doughnut":
+      case "pie":
         return `<svg class="el" style="${box(e)}" viewBox="0 0 ${e.w * 100} ${e.h * 100}" aria-hidden="true">${doughnutSVG(e)}</svg>`;
       default:
         return "";
@@ -126,7 +127,7 @@ window.RCA = window.RCA || {};
     const perRow = 2, rowH = 0.3;
     const legendH = Math.ceil(n / perRow) * rowH + 0.15;
     const cx = e.w / 2, cy = (e.h - legendH) / 2;
-    const r = (Math.min(e.w, e.h - legendH) / 2) * 0.92, ri = r * 0.55;
+    const r = (Math.min(e.w, e.h - legendH) / 2) * 0.92, ri = e.t === "pie" ? 0 : r * 0.55;
     let a0 = -Math.PI / 2, out = "";
     const pt2 = (rad, a) => [(cx + rad * Math.cos(a)) * 100, (cy + rad * Math.sin(a)) * 100];
     e.values.forEach((v, i) => {
@@ -134,12 +135,15 @@ window.RCA = window.RCA || {};
       const color = e.colors[i % e.colors.length];
       if (frac >= 0.9999) {
         out += `<circle cx="${cx * 100}" cy="${cy * 100}" r="${((r + ri) / 2) * 100}" fill="none" stroke="#${color}" stroke-width="${(r - ri) * 100}"/>`;
+      } else if (!ri) {
+        const [x1, y1] = pt2(r, a0), [x2, y2] = pt2(r, a1);
+        out += `<path d="M${cx * 100} ${cy * 100} L${x1} ${y1} A${r * 100} ${r * 100} 0 ${large} 1 ${x2} ${y2}Z" fill="#${color}" stroke="#fff" stroke-width="2"/>`;
       } else {
         const [x1, y1] = pt2(r, a0), [x2, y2] = pt2(r, a1), [x3, y3] = pt2(ri, a1), [x4, y4] = pt2(ri, a0);
         out += `<path d="M${x1} ${y1} A${r * 100} ${r * 100} 0 ${large} 1 ${x2} ${y2} L${x3} ${y3} A${ri * 100} ${ri * 100} 0 ${large} 0 ${x4} ${y4}Z" fill="#${color}" stroke="#fff" stroke-width="2"/>`;
       }
       if (frac > 0.04) {
-        const [lx, ly] = pt2((r + ri) / 2, (a0 + a1) / 2);
+        const [lx, ly] = pt2(ri ? (r + ri) / 2 : r * 0.66, (a0 + a1) / 2);
         out += svgText(lx, ly, String(v), 11, `text-anchor="middle" dominant-baseline="central" font-weight="700" fill="#fff"`);
       }
       a0 = a1;
@@ -209,6 +213,13 @@ window.RCA = window.RCA || {};
             dataLabelFormatCode: "#,##0;;;", dataLabelPosition: e.labelPos === "inEnd" ? "inEnd" : "outEnd",
             dataLabelColor: e.labelColor || C.ink, dataLabelFontBold: true, dataLabelFontSize: 12, dataLabelFontFace: F.body,
           });
+        } else if (e.t === "pie") {
+          sl.addChart(pptx.ChartType.pie, [{ name: "Tickets", labels: e.labels, values: e.values }], {
+            x: e.x, y: e.y, w: e.w, h: e.h, chartColors: e.labels.map((_, i) => e.colors[i % e.colors.length]),
+            showLegend: true, legendPos: "b", legendFontSize: 11, legendFontFace: F.body, showValue: true,
+            showPercent: false, dataLabelColor: "262626", dataLabelFontBold: true, dataLabelFontSize: 11,
+            dataLabelPosition: "bestFit", showLeaderLines: true, firstSliceAng: 0,
+          });
         } else if (e.t === "doughnut") {
           sl.addChart(pptx.ChartType.doughnut, [{ name: "Tickets", labels: e.labels, values: e.values }], {
             x: e.x, y: e.y, w: e.w, h: e.h, holeSize: 55, chartColors: e.labels.map((_, i) => e.colors[i % e.colors.length]),
@@ -234,5 +245,11 @@ window.RCA = window.RCA || {};
       mimeType: "application/vnd.openxmlformats-officedocument.presentationml.presentation" });
   }
 
-  Object.assign(RCA, { renderSlideHTML, buildPptxBlob });
+  /** Chart as a stand-alone SVG string (used by the dashboard). w/h are in inches → aspect ratio. */
+  function chartSVG(e) {
+    const body = e.t === "bar" ? (e.dir === "v" ? vbarSVG(e) : hbarSVG(e)) : doughnutSVG(e);
+    return `<svg class="chart" viewBox="0 0 ${e.w * 100} ${e.h * 100}" role="img" aria-label="${esc(e.label || "Chart")}">${body}</svg>`;
+  }
+
+  Object.assign(RCA, { renderSlideHTML, buildPptxBlob, chartSVG });
 })(window.RCA);

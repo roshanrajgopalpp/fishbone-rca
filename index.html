@@ -20,7 +20,7 @@
       </svg>
       <div>
         <h1>RCA Report Builder</h1>
-        <p>Ticket statistics, fishbone and issue logs for every module, from one Excel export</p>
+        <p>Ticket statistics, fishbone and issue logs for every module, from one ticket export</p>
       </div>
     </div>
     <div class="actions" id="actions" hidden>
@@ -46,8 +46,10 @@
         <h2>The sheet must have these column headers</h2>
         <ul class="checklist" id="requiredList"></ul>
         <p class="hint">
-          Optional columns add more: <b>Ticket Type</b> adds the Top 10 Ticket Types slide, <b>Assigned Team</b> adds the
-          Tickets assigned to Engg Team slide, and <b>Status (Ticket)</b> / <b>Service Level</b> keep only Closed L1/L2 tickets.
+          Tickets whose <b>RCA Remarks</b> is <b>N/A</b> (or empty) are ignored. For every module, each
+          <b>Issue Effect</b> gets its own fishbone: the effect is written at the fish head and the RCA remarks of those
+          tickets go on the bones. Optional columns add more: <b>Status (Ticket)</b>, <b>Engg Involved</b>,
+          <b>Ticket Type</b>, <b>Assigned Team</b>, <b>Created Time</b>.
           Files are read inside your browser and are never uploaded anywhere.
         </p>
       </div>
@@ -66,31 +68,24 @@
       </div>
 
       <div class="tabs" role="tablist">
-        <button type="button" role="tab" id="tabSlides" aria-selected="true" aria-controls="panelSlides">Presentation</button>
-        <button type="button" role="tab" id="tabTickets" aria-selected="false" aria-controls="panelTickets">Tickets and bones</button>
+        <button type="button" role="tab" id="tabDash" aria-selected="true" aria-controls="panelDash">Dashboard</button>
+        <button type="button" role="tab" id="tabSlides" aria-selected="false" aria-controls="panelSlides">Presentation</button>
+        <button type="button" role="tab" id="tabTickets" aria-selected="false" aria-controls="panelTickets">RCA tickets and bones</button>
       </div>
 
+      <!-- Dashboard -->
+      <section id="panelDash" role="tabpanel" aria-labelledby="tabDash">
+        <div class="kpis" id="kpis"></div>
+        <div class="dash" id="dash"></div>
+      </section>
+
       <!-- Presentation -->
-      <section id="panelSlides" role="tabpanel" aria-labelledby="tabSlides">
-        <details class="details-form" id="detailsForm">
-          <summary>Report details <span class="sub-inline">period and ticket totals for the first slides</span></summary>
-          <div class="form-grid">
-            <label>Reporting period
-              <input type="text" id="period" placeholder="e.g. Oct 2025 to Mar 2026">
-            </label>
-            <label>Total tickets handled
-              <input type="number" min="0" id="figHandled" placeholder="optional">
-            </label>
-            <label>Total tickets closed
-              <input type="number" min="0" id="figClosed" placeholder="optional">
-            </label>
-            <label>Assigned to Engineering
-              <input type="number" min="0" id="figAssigned" placeholder="optional">
-            </label>
-          </div>
-          <p class="sub">These totals come from your full ticket report, not the RCA sheet. If you leave them empty, the
-            overview slide shows figures from the RCA sheet instead.</p>
-        </details>
+      <section id="panelSlides" role="tabpanel" aria-labelledby="tabSlides" hidden>
+        <div class="period-row">
+          <label for="period">Reporting period on the title slide</label>
+          <input type="text" id="period" placeholder="e.g. Oct 2025 to Mar 2026">
+          <span class="sub" id="periodHint"></span>
+        </div>
 
         <div class="viewer" id="viewer">
           <ol class="thumbs" id="thumbs" aria-label="Slides"></ol>
@@ -115,7 +110,7 @@
           <div class="panel-head">
             <h2>Tickets</h2>
             <div class="filters">
-              <input type="search" id="search" placeholder="Search remarks, ticket ID or customer" aria-label="Search tickets">
+              <input type="search" id="search" placeholder="Search remarks, ticket ID or customer" aria-label="Search RCA tickets">
               <select id="moduleFilter" aria-label="Filter by module"></select>
               <select id="boneFilter" aria-label="Filter by bone"></select>
             </div>

@@ -1,64 +1,161 @@
 /*
- * Fishbone RCA settings. Edit this file in GitHub to change things for everyone.
+ * RCA Report Builder settings. Edit this file in GitHub to change things for everyone.
  *
- * required_columns : the Excel must have ALL of these headers (letter case,
- *                    spaces and brackets are ignored when matching).
- * optional_columns : used when present.
- *                    Status / Service Level -> only Closed L1/L2 tickets are kept.
- *                    Ticket Type            -> adds the "Top 10 Ticket Types" slide.
- *                    Assigned Team          -> adds the "Tickets assigned to Engg Team" slide.
+ * columns : every column the tool reads. "header" is the name shown in error
+ *           messages; "aliases" are other spellings that are also accepted.
+ *           Capitals, spaces, dots and brackets are ignored when matching.
+ *           "required": true  -> the file is rejected if the column is missing.
  *
- * Keywords: "word" matches the whole word or phrase,
- *           "word*" matches anything starting with it (install* -> installed).
- * The bone with most keyword hits wins; ties go to the bone listed first;
- * no hit -> "Others".
+ * excluded_rca_values : tickets whose RCA Remarks is one of these (or empty) are
+ *           ignored completely - they appear on no slide and in no figure.
  *
- * text_box / title_box / ... are pixel positions on the 1120 x 633 fishbone image.
+ * Fishbone: one slide per module AND issue effect. The issue effect is written
+ *           at the fish head (effect_box, pixels on the 1120 x 633 image) and the
+ *           RCA remarks of those tickets are sorted onto the bones by keyword.
+ *
+ * Optional columns add figures when present:
+ *   Status (Ticket) -> "Total No of Tickets Closed" (closed_status_values)
+ *   Engg Involved   -> "Assigned to Engineering" + the Engg Team slide (engg_yes_values)
+ *   Ticket Type     -> "Top 10 Ticket Types" slide
+ *   Assigned Team   -> engineering tickets split by team
+ *   Created Time    -> reporting period on the title slide
+ *
+ * Keywords: "word" matches the whole word or phrase, "word*" anything starting
+ * with it. The bone with most keyword hits wins; no hit -> "Others".
  */
 window.FISHBONE_CONFIG = {
-  "required_columns": {
-    "id": "Ticket ID",
-    "description": "Ticket Description",
-    "module": "Modules",
-    "remarks": "RCA Remarks",
-    "version": "Product Version",
-    "account": "Account Name (Ticket)"
+  "columns": {
+    "id": {
+      "header": "Ticket ID",
+      "required": true,
+      "aliases": [
+        "Ticket Id (Ticket)",
+        "Request ID",
+        "Ticket No"
+      ]
+    },
+    "description": {
+      "header": "Ticket Description",
+      "required": true,
+      "aliases": [
+        "Description",
+        "Subject"
+      ]
+    },
+    "module": {
+      "header": "Modules",
+      "required": true,
+      "aliases": [
+        "Module"
+      ]
+    },
+    "remarks": {
+      "header": "RCA Remarks",
+      "required": true,
+      "aliases": [
+        "RCA",
+        "Root Cause"
+      ]
+    },
+    "version": {
+      "header": "Product Version",
+      "required": true,
+      "aliases": [
+        "Version",
+        "Build No"
+      ]
+    },
+    "account": {
+      "header": "Account Name (Ticket)",
+      "required": true,
+      "aliases": [
+        "Account Name",
+        "Customer",
+        "Customer Name"
+      ]
+    },
+    "effect": {
+      "header": "Issue Effect",
+      "required": true,
+      "aliases": [
+        "Effect",
+        "Issue Impact",
+        "Impact"
+      ]
+    },
+    "status": {
+      "header": "Status (Ticket)",
+      "required": false,
+      "aliases": [
+        "Status",
+        "Ticket Status"
+      ]
+    },
+    "engg": {
+      "header": "Engg Involved",
+      "required": false,
+      "aliases": [
+        "Engg. Involved",
+        "Engineering Involved",
+        "Engg Involvement",
+        "Engg Involved (Ticket)"
+      ]
+    },
+    "type": {
+      "header": "Ticket Type",
+      "required": false,
+      "aliases": [
+        "Type",
+        "Request Type",
+        "Issue Type",
+        "Ticket Type (Ticket)"
+      ]
+    },
+    "team": {
+      "header": "Assigned Team",
+      "required": false,
+      "aliases": [
+        "Engg Team",
+        "Team"
+      ]
+    },
+    "created": {
+      "header": "Created Time",
+      "required": false,
+      "aliases": [
+        "Created Time (Ticket)",
+        "Created Date",
+        "Created On",
+        "Created"
+      ]
+    }
   },
-  "optional_columns": {
-    "status": [
-      "Status (Ticket)",
-      "Status",
-      "Ticket Status"
-    ],
-    "service_level": [
-      "Service Level",
-      "Support Level"
-    ],
-    "ticket_type": [
-      "Ticket Type",
-      "Request Type",
-      "Issue Type"
-    ],
-    "team": [
-      "Assigned Team",
-      "Assigned To Team",
-      "Engg Team",
-      "Engineering Team"
-    ]
-  },
-  "filters": {
-    "status": [
-      "Closed"
-    ],
-    "service_level": [
-      "Level 1 Technical Assistance",
-      "Level 2 Trouble Shooting"
-    ]
-  },
+  "excluded_rca_values": [
+    "N/A",
+    "NA",
+    "N.A",
+    "N.A.",
+    "Not Applicable",
+    "nan",
+    "none",
+    "-",
+    "--",
+    "."
+  ],
+  "closed_status_values": [
+    "Closed"
+  ],
+  "engg_yes_values": [
+    "Yes",
+    "Y",
+    "True",
+    "1"
+  ],
   "deck_title": "RCA : Root Cause Analysis and Tickets Statistics",
-  "top_customers": 11,
-  "top_versions": 8,
+  "top_modules": 10,
+  "top_customers": 10,
   "top_ticket_types": 10,
+  "top_versions": 8,
   "issue_log_rows_height": 3.55,
   "reference_image_size": [
     1120,
@@ -76,17 +173,9 @@ window.FISHBONE_CONFIG = {
     400,
     30
   ],
-  "ignore_remarks": [
-    "na",
-    "n/a",
-    "nan",
-    "none",
-    "unknown",
-    "not specified",
-    "-",
-    "--",
-    "."
-  ],
+  "effect_box": [884, 442, 228, 158],
+  "effect_box_color": "010E42",
+  "effect_not_given": "Effect not specified",
   "max_items_per_bone": 3,
   "max_versions": 5,
   "fallback_category": "Others",

@@ -24,74 +24,124 @@ window.RCA = window.RCA || {};
     return s.replace(/^(\d+)\.0$/, "$1");
   }
 
+  function toDate(v) {
+    if (v instanceof Date) return isNaN(v) ? null : v;
+    if (typeof v === "number" && v > 20000 && v < 80000) return new Date(Math.round((v - 25569) * 86400000)); // Excel serial
+    if (typeof v === "string" && v.trim()) { const d = new Date(v); return isNaN(d) ? null : d; }
+    return null;
+  }
+
   /**
-   * Reads every sheet and returns the first one that has all required headers.
+   * Reads every sheet and uses the first one that has all required headers.
    * If none has them, returns the closest sheet and the headers it is missing.
    */
   async function readTickets(file, cfg) {
-    const wb = XLSX.read(await file.arrayBuffer(), { type: "array" });
-    const required = Object.entries(cfg.required_columns); // [key, header]
+    const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
+    const cols = Object.entries(cfg.columns); // [key, {header, aliases, required}]
+    const required = cols.filter(([, c]) => c.required);
+    const names = (c) => [c.header, ...(c.aliases || [])].map(norm);
     let best = null;
 
     for (const sheetName of wb.SheetNames) {
       const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: null, raw: true, blankrows: false });
-      // the header row may have a title row or two above it
-      for (let r = 0; r < Math.min(10, aoa.length); r++) {
+      for (let r = 0; r < Math.min(10, aoa.length); r++) { // header row may sit below a title row
         const headers = (aoa[r] || []).map((h) => clean(h));
-        const lookup = new Map(headers.map((h, i) => [norm(h), i]).filter(([k]) => k));
-        const missing = required.filter(([, h]) => !lookup.has(norm(h))).map(([, h]) => h);
+        const lookup = new Map();
+        headers.forEach((h, i) => { const k = norm(h); if (k && !lookup.has(k)) lookup.set(k, i); });
+        const find = (c) => { for (const n of names(c)) if (lookup.has(n)) return lookup.get(n); return undefined; };
+        const missing = required.filter(([, c]) => find(c) === undefined).map(([, c]) => c.header);
         if (!best || missing.length < best.missing.length) {
-          best = { sheetName, headerRow: r, headers: headers.filter(Boolean), missing, lookup, aoa };
+          best = { sheetName, headerRow: r, headers: headers.filter(Boolean), missing, find, aoa };
         }
         if (!missing.length) break;
       }
       if (best && !best.missing.length) break;
     }
 
-    if (!best) return { ok: false, missing: required.map(([, h]) => h), found: [], sheetName: "" };
-    if (best.missing.length) {
-      return { ok: false, missing: best.missing, found: best.headers, sheetName: best.sheetName };
-    }
+    if (!best) return { ok: false, missing: required.map(([, c]) => c.header), found: [], sheetName: "" };
+    if (best.missing.length) return { ok: false, missing: best.missing, found: best.headers, sheetName: best.sheetName };
 
     const col = {};
-    for (const [key, h] of required) col[key] = best.lookup.get(norm(h));
-    for (const [key, names] of Object.entries(cfg.optional_columns)) {
-      for (const n of names) {
-        if (best.lookup.has(norm(n))) { col[key] = best.lookup.get(norm(n)); break; }
-      }
-    }
-
+    for (const [key, c] of cols) col[key] = best.find(c);
+    const has = {};
+    for (const key of ["status", "engg", "type", "team", "created"]) has[key] = col[key] !== undefined;
+    const yes = new Set(cfg.engg_yes_values.map((v) => v.toLowerCase()));
     const rows = [];
+    let excluded = 0;
     for (let r = best.headerRow + 1; r < best.aoa.length; r++) {
       const row = best.aoa[r] || [];
       const get = (k) => (col[k] === undefined ? null : row[col[k]]);
+      const id = cleanId(get("id"));
       const module = clean(get("module"));
-      if (!module && !clean(get("id"))) continue; // empty line
+      if (!id && !module) continue; // empty line
+      const remarks = fixText(get("remarks"));
+      if (isExcludedRca(remarks, cfg)) { excluded++; continue; } // RCA = N/A -> not part of the output
       rows.push({
-        id: cleanId(get("id")),
+        id,
         description: fixText(get("description")),
-        module,
-        remarks: fixText(get("remarks")),
+        module: module || "Not specified",
+        remarks,
+        effect: fixText(get("effect")) || cfg.effect_not_given,
         version: cleanVersion(get("version")),
         account: clean(get("account")),
-        status: col.status === undefined ? null : clean(get("status")),
-        level: col.service_level === undefined ? null : clean(get("service_level")),
-        type: col.ticket_type === undefined ? null : clean(get("ticket_type")),
-        team: col.team === undefined ? null : clean(get("team")),
+        status: clean(get("status")),
+        engg: yes.has(clean(get("engg")).toLowerCase()),
+        type: clean(get("type")),
+        team: clean(get("team")),
+        created: has.created ? toDate(get("created")) : null,
       });
     }
-    const optionalFound = Object.keys(cfg.optional_columns).filter((k) => col[k] !== undefined);
-    return { ok: true, rows, sheetName: best.sheetName, optionalFound };
+    return { ok: true, rows, excluded, has, sheetName: best.sheetName };
   }
 
-  function applyFilters(rows, cfg) {
-    const st = (cfg.filters.status || []).map((s) => s.toLowerCase());
-    const lv = (cfg.filters.service_level || []).map((s) => s.toLowerCase());
-    const kept = rows.filter((r) =>
-      r.module &&
-      (r.status === null || !st.length || st.includes(r.status.toLowerCase())) &&
-      (r.level === null || !lv.length || lv.includes(r.level.toLowerCase())));
-    return { kept, withoutModule: rows.filter((r) => !r.module).length };
+  /** RCA Remarks is N/A (or empty): the ticket is left out of everything. */
+  function isExcludedRca(remarks, cfg) {
+    const v = String(remarks || "").trim().toLowerCase();
+    return !v || cfg.excluded_rca_values.some((x) => x.toLowerCase() === v);
+  }
+
+  /**
+   * Groups tickets by Issue Effect. Wording variants are merged
+   * ("Unable to login" / "Unable to log in" / "Not able to login" share a key),
+   * the most common wording is shown. Largest group first.
+   */
+  function effectGroups(list) {
+    const m = new Map();
+    for (const t of list) {
+      const k = remarkKey(t.effect);
+      if (!m.has(k)) m.set(k, []);
+      m.get(k).push(t);
+    }
+    return [...m.values()].map((g) => ({ text: mode(g.map((t) => t.effect)), n: g.length, tickets: g }))
+      .sort((a, b) => b.n - a.n);
+  }
+
+  /**
+   * Every figure shown on the dashboard and on the overview slides.
+   * One function, so the page and the PPT always agree.
+   */
+  function computeStats(all, cfg, has) {
+    const closedSet = new Set(cfg.closed_status_values.map((v) => v.toLowerCase()));
+    const closed = all.filter((t) => closedSet.has(t.status.toLowerCase())).length;
+    const enggTickets = all.filter((t) => t.engg);
+
+    const pct = (n) => (all.length ? n / all.length : 0);
+
+    const dates = all.map((t) => t.created).filter(Boolean).sort((a, b) => a - b);
+    const fmt = (d) => d.toLocaleString("en-GB", { month: "short", year: "numeric" });
+    const period = !dates.length ? "" : fmt(dates[0]) === fmt(dates[dates.length - 1]) ? fmt(dates[0])
+      : `${fmt(dates[0])} to ${fmt(dates[dates.length - 1])}`;
+
+    return {
+      total: all.length, closed, engg: enggTickets.length, pct, period, has,
+      effects: effectGroups(all),
+      modules: countBy(all, (t) => t.module),
+      customers: countBy(all, (t) => t.account),
+      types: countBy(all, (t) => t.type),
+      versions: countBy(all, (t) => t.version),
+      enggByModule: countBy(enggTickets, (t) => t.module),
+      enggByTeam: countBy(enggTickets, (t) => t.team),
+    };
   }
 
   // ---------------------------------------------------------------------------
@@ -124,13 +174,16 @@ window.RCA = window.RCA || {};
   const STOP = new Set(["a", "an", "the", "is", "was", "were", "has", "have", "had", "been", "got", "get", "of",
     "in", "on", "to", "for", "with", "and", "it", "its", "file", "files", "are", "server"]);
   function remarkKey(text) {
-    const words = (String(text).toLowerCase().match(/[a-z0-9]+/g) || [])
+    const t = String(text).toLowerCase()
+      .replace(/\b(log|sign)\s*-?\s*(on|in)\b/g, "login")   // log on / logon / log in / sign-in -> login
+      .replace(/\bnot able to\b|\bcannot\b|\bcan't\b|\bcan not\b/g, "unable to");
+    const words = (t.match(/[a-z0-9]+/g) || [])
       .filter((w) => !STOP.has(w))
       .map((w) => (w.length > 4 && w.endsWith("s") ? w.slice(0, -1) : w));
     return [...new Set(words)].sort().join(" ") || String(text).toLowerCase();
   }
 
-  const isNA = (v, cfg) => !v || cfg.ignore_remarks.includes(String(v).trim().toLowerCase());
+  const isNA = (v, cfg) => isExcludedRca(v, cfg);
 
   function mode(list) {
     const c = new Map();
@@ -157,7 +210,7 @@ window.RCA = window.RCA || {};
     }
     return [...groups.values()].map((g) => {
       const rcaText = mode(g.map((t) => t.remarks));
-      const effects = g.map((t) => t.description).filter(Boolean);
+      const effects = g.map((t) => t.effect).filter(Boolean);
       return {
         n: g.length,
         ids: g.map((t) => t.id).join("\n"),
@@ -190,5 +243,5 @@ window.RCA = window.RCA || {};
     return [...m.entries()].sort((a, b) => b[1] - a[1]);
   }
 
-  Object.assign(RCA, { readTickets, applyFilters, makeClassifier, issueGroups, boneRemarks, countBy, remarkKey, isNA, mode, verLabel });
+  Object.assign(RCA, { readTickets, isExcludedRca, effectGroups, computeStats, makeClassifier, issueGroups, boneRemarks, countBy, remarkKey, isNA, mode, verLabel });
 })(window.RCA);

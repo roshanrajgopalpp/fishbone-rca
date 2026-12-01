@@ -22,131 +22,165 @@ window.RCA = window.RCA || {};
     ({ t: "text", x, y, w, h, text, size, font: "head", color: C.red, caps: true, spacing: 1, lineSpacing: 0.85, align, valign });
 
   // ---------------------------------------------------------------------------
-  function buildDeck(tickets, cfg, opts) {
+  const shorten = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
+  const pctTxt = (n, total) => { const v = total ? (n / total) * 100 : 0; return v > 0 && v < 1 ? "<1%" : Math.round(v) + "%"; };
+  const num = (n) => n.toLocaleString("en-US");
+  const insight = (paragraphs, x, y, w, h, align = "left") =>
+    ({ t: "text", x, y, w, h, paragraphs, size: 15, font: "body", color: C.teal, paraSpace: 9, align });
+
+  /**
+   * all  = every ticket in the sheet (overview slides)
+   * rcaT = tickets considered for RCA (fishbone + issue logs)
+   */
+  function buildDeck(all, stats, cfg, opts) {
+    const has = stats.has;
     const slides = [];
-    const modules = [...new Set(tickets.map((t) => t.module))];
-    const countBy = RCA.countBy;
+    const T = stats.total;
 
     // 1. Title ----------------------------------------------------------------
+    const period = opts.period || stats.period;
     const s1 = { name: "Title", bg: "title", els: [
       { t: "img", src: "tree", x: 7.0, y: 1.09, w: 5.35, h: 4.15 },
       title(cfg.deck_title, 1.0, 3.6, 5.3, 2.9, 36, "left", "top"),
     ] };
-    if (opts.period) {
-      s1.els.push({ t: "text", x: 7.0, y: 5.55, w: 5.35, h: 0.5, text: opts.period, size: 20, bold: true,
+    if (period) {
+      s1.els.push({ t: "text", x: 7.0, y: 5.55, w: 5.35, h: 0.5, text: period, size: 20, bold: true,
         font: "body", color: C.teal, caps: true, align: "center", valign: "middle" });
     }
     slides.push(s1);
 
     // 2. Tickets statistical overview -----------------------------------------
-    const f = opts.figures || {};
-    const manual = [["Total No of Tickets Handled", f.handled], ["Total No of Tickets Closed", f.closed],
-      ["Assigned to Engineering", f.assigned]].filter(([, v]) => v !== "" && v != null && !isNaN(+v));
-    const s2 = { name: "Tickets statistical overview", bg: "graphic", els: [
-      title("Tickets Statistical Overview", 0.66, 2.09, 4.75, 2.08, 34)] };
-    let stats, chartLabels, chartValues, chartColors, chartCaption = "";
-    if (manual.length) {
-      stats = [...manual.map(([k, v]) => [k, +v]), ["Tickets considered for RCA", tickets.length]];
-      chartLabels = stats.map((s) => s[0]);
-      chartValues = stats.map((s) => s[1]);
-      chartColors = [C.teal, C.red, C.orange, C.gold].slice(-stats.length);
-    } else {
-      stats = [["Tickets considered for RCA", tickets.length], ["Modules", modules.length],
-        ["Customers", new Set(tickets.map((t) => t.account).filter(Boolean)).size],
-        ["Product Versions", new Set(tickets.map((t) => t.version).filter(Boolean)).size]];
-      const byBone = cfg.categories.map((c) => [c.name, tickets.filter((t) => t.bone === c.name).length, c.color])
-        .filter((b) => b[1] > 0).sort((a, b) => b[1] - a[1]);
-      chartLabels = byBone.map((b) => b[0]);
-      chartValues = byBone.map((b) => b[1]);
-      chartColors = byBone.map((b) => b[2]);
-      chartCaption = "Tickets by root-cause category";
-    }
-    s2.els.push({ t: "table", x: 5.91, y: 0.67, w: 7.27, colW: Array(stats.length).fill(7.27 / stats.length),
-      rowH: [0.55, 0.45], size: 12, header: true, center: true,
-      rows: [stats.map((s) => s[0]), stats.map((s) => s[1].toLocaleString("en-US"))] });
-    if (chartCaption) {
-      s2.els.push({ t: "text", x: 5.91, y: 1.95, w: 7.27, h: 0.35, text: chartCaption, size: 13, bold: true,
-        font: "body", color: C.ink, align: "center" });
-    }
-    s2.els.push({ t: "bar", dir: "h", x: 5.91, y: chartCaption ? 2.3 : 2.0, w: 7.27, h: chartCaption ? 4.9 : 5.2,
-      labels: chartLabels, values: chartValues, colors: chartColors, labelPos: "outEnd", labelColor: C.ink });
-    slides.push(s2);
-
-    // 3. Top 10 modules ---------------------------------------------------------
-    const topMods = countBy(tickets, (t) => t.module).slice(0, 10);
-    slides.push({ name: "Top 10 modules", bg: "graphic", els: [
-      title(`Top ${topMods.length} Modules`, 0.66, 2.09, 4.75, 2.08, 40),
-      { t: "bar", dir: "h", x: 5.96, y: 0.8, w: 7.0, h: 5.9, labels: topMods.map((m) => m[0]),
-        values: topMods.map((m) => m[1]), colors: BAR, labelPos: "inEnd", labelColor: C.white },
-      { t: "text", x: 7.78, y: 6.75, w: 5.33, h: 0.4, text: "TICKET COUNT", size: 14, bold: true, font: "body",
-        color: C.ink, align: "center" },
+    const ov = [["Tickets considered for RCA", T]];
+    if (has.status) ov.push(["Total No of Tickets Closed", stats.closed]);
+    if (has.engg) ov.push(["Assigned to Engineering", stats.engg]);
+    ov.push(["Issue Effects", stats.effects.length]);
+    if (ov.length < 4) ov.push(["Modules", stats.modules.length]);
+    const topEffect = stats.effects[0];
+    slides.push({ name: "Tickets statistical overview", bg: "graphic", els: [
+      title("Tickets Statistical Overview", 0.66, 0.75, 4.75, 2.0, 34),
+      insight([
+        `${num(T)} tickets with a root cause, across ${stats.modules.length} modules`,
+        ...(has.status ? [`${num(stats.closed)} closed (${pctTxt(stats.closed, T)})`] : []),
+        ...(has.engg ? [`${num(stats.engg)} needed the engineering team (${pctTxt(stats.engg, T)})`] : []),
+        ...(topEffect ? [`Most common effect: “${shorten(topEffect.text, 70)}” (${num(topEffect.n)} tickets)`] : []),
+      ], 0.66, 3.0, 4.75, 3.8),
+      { t: "table", x: 5.91, y: 0.67, w: 7.27, colW: Array(ov.length).fill(7.27 / ov.length), rowH: [0.55, 0.45], size: 12,
+        header: true, center: true, rows: [ov.map((o) => o[0]), ov.map((o) => num(o[1]))] },
+      { t: "bar", dir: "h", x: 5.91, y: 2.0, w: 7.27, h: 5.2, labels: ov.map((o) => o[0]), values: ov.map((o) => o[1]),
+        colors: [C.teal, C.red, C.orange, C.gold], labelPos: "outEnd", labelColor: C.ink },
     ] });
 
-    // 4. Tickets assigned to Engg team (needs an "Assigned Team" column) --------
-    const teamTickets = tickets.filter((t) => t.team && !RCA.isNA(t.team, cfg));
-    if (teamTickets.length) {
-      const teams = countBy(teamTickets, (t) => t.team).slice(0, 3);
-      const head = [...teams.map((x) => x[0]), "Total"];
-      const vals = [...teams.map((x) => String(x[1])), String(teamTickets.length)];
+    // 3. Top 10 modules ---------------------------------------------------------
+    const topMods = stats.modules.slice(0, cfg.top_modules);
+    if (topMods.length) {
+      const top3 = topMods.slice(0, 3).reduce((a, m) => a + m[1], 0);
+      slides.push({ name: "Top 10 modules", bg: "graphic", els: [
+        title(`Top ${topMods.length} Modules`, 0.66, 0.75, 4.75, 2.0, 40),
+        insight([
+          `${topMods[0][0]} reported the most tickets: ${num(topMods[0][1])} (${pctTxt(topMods[0][1], T)} of all tickets)`,
+          ...(topMods.length >= 3 ? [`The top 3 modules account for ${pctTxt(top3, T)} of tickets`] : []),
+        ], 0.66, 3.0, 4.75, 3.6),
+        { t: "bar", dir: "h", x: 5.96, y: 0.8, w: 7.0, h: 5.9, labels: topMods.map((m) => m[0]),
+          values: topMods.map((m) => m[1]), colors: BAR, labelPos: "inEnd", labelColor: C.white },
+        { t: "text", x: 7.78, y: 6.75, w: 5.33, h: 0.4, text: "TICKET COUNT", size: 14, bold: true, font: "body",
+          color: C.ink, align: "center" },
+      ] });
+    }
+
+    // 4. Tickets assigned to Engg team (Engg Involved = Yes) ------------------
+    if (has.engg) {
+      const teams = stats.enggByTeam.filter(([t]) => t);
+      let head, vals;
+      if (teams.length) {
+        head = [...teams.slice(0, 3).map((x) => x[0]), "Total"];
+        vals = [...teams.slice(0, 3).map((x) => num(x[1])), num(stats.engg)];
+      } else {
+        head = ["Assigned to Engineering", "Share of all tickets", "Modules involved"];
+        vals = [num(stats.engg), pctTxt(stats.engg, T), String(stats.enggByModule.length)];
+      }
       const s4 = { name: "Tickets assigned to Engg team", bg: "engg", els: [
         title("Tickets assigned to Engg Team", 2.2, 0.74, 10.4, 0.9, 28, "center"),
         { t: "table", x: 3.25, y: 1.75, w: 6.79, colW: Array(head.length).fill(6.79 / head.length), rowH: [0.38, 0.38],
           size: 13, header: true, center: true, rows: [head, vals] },
       ] };
+      let boxes = stats.enggByModule.slice();
+      if (boxes.length > 8) {
+        const rest = boxes.slice(7).reduce((a, b) => a + b[1], 0);
+        boxes = [...boxes.slice(0, 7), [`Other modules (${stats.enggByModule.length - 7})`, rest]];
+      }
+      if (!boxes.length) {
+        s4.els.push({ t: "text", x: 1.0, y: 3.4, w: 11.3, h: 0.6, text: "No tickets have Engg Involved = Yes in this sheet.",
+          size: 16, font: "body", color: C.teal, align: "center", valign: "middle" });
+      }
       const pos = [[0.75, 3.07], [3.5, 3.07], [6.25, 3.07], [9.0, 3.07], [2.08, 5.64], [4.83, 5.64], [7.58, 5.64], [10.33, 5.64]];
-      countBy(teamTickets, (t) => t.module).slice(0, 8).forEach(([m, n], i) => {
+      boxes.forEach(([m, n], i) => {
         const [x, y] = pos[i];
         s4.els.push({ t: "rect", x, y, w: 2.33, h: 0.4, fill: C.white, line: "E4D6C8" });
-        s4.els.push({ t: "text", x, y, w: 2.33, h: 0.4, text: m, size: 11, bold: true, font: "body", color: C.teal,
-          caps: true, align: "center", valign: "middle" });
+        s4.els.push({ t: "text", x, y, w: 2.33, h: 0.4, text: m, size: m.length > 20 ? 9 : 11, bold: true, font: "body",
+          color: C.teal, caps: true, align: "center", valign: "middle" });
         s4.els.push({ t: "rect", x, y: y + 0.56, w: 2.33, h: 0.47, fill: C.white, line: "E4D6C8" });
-        s4.els.push({ t: "text", x, y: y + 0.56, w: 2.33, h: 0.47, text: String(n), size: 16, font: "body", color: C.ink,
+        s4.els.push({ t: "text", x, y: y + 0.56, w: 2.33, h: 0.47, text: num(n), size: 16, font: "body", color: C.ink,
           align: "center", valign: "middle" });
       });
       slides.push(s4);
     }
 
-    // 5. Top customers ---------------------------------------------------------
-    const cust = countBy(tickets, (t) => t.account).slice(0, cfg.top_customers);
+    // 5. Top 10 customers -------------------------------------------------------
+    const cust = stats.customers.slice(0, cfg.top_customers);
     if (cust.length) {
-      const rh = Math.min(0.47, 6.6 / (cust.length + 1));
+      const rh = Math.min(0.47, 5.4 / (cust.length + 1));
+      const tableEnd = 0.55 + rh * (cust.length + 1);
       slides.push({ name: "Top customers", bg: "categories", els: [
         title(`Top ${cust.length} Customers`, 0.33, 5.0, 4.5, 2.19, 34),
-        { t: "table", x: 5.41, y: 0.55, w: 7.58, colW: [4.4, 3.18], rowH: Array(cust.length + 1).fill(rh), size: 13,
-          header: true, center: true, rows: [["Customer", "Total Tickets"], ...cust.map(([c, n]) => [c, String(n)])] },
+        { t: "table", x: 5.41, y: 0.55, w: 7.58, colW: [3.9, 1.84, 1.84], rowH: Array(cust.length + 1).fill(rh), size: 13,
+          header: true, center: true,
+          rows: [["Customer", "Total Tickets", "Share"], ...cust.map(([c, n]) => [c, num(n), pctTxt(n, T)])] },
+        insight([`${cust[0][0]} reported the most tickets: ${num(cust[0][1])} (${pctTxt(cust[0][1], T)} of all tickets)`],
+          5.41, tableEnd + 0.2, 7.58, 0.8),
       ] });
     }
 
-    // 6. Version wise tickets ---------------------------------------------------
-    let vers = countBy(tickets, (t) => t.version);
+    // 6. Version wise tickets (pie chart) ---------------------------------------
+    let vers = stats.versions.slice();
     if (vers.length > cfg.top_versions) {
       const rest = vers.slice(cfg.top_versions).reduce((a, v) => a + v[1], 0);
       vers = [...vers.slice(0, cfg.top_versions), ["Others", rest]];
     }
     if (vers.length) {
-      const rh = Math.min(0.42, 5.0 / (vers.length + 1));
+      const vt = vers.reduce((a, v) => a + v[1], 0);
+      const rh = Math.min(0.42, 4.6 / (vers.length + 1));
+      const tableEnd = 0.55 + rh * (vers.length + 1);
       slides.push({ name: "Version wise tickets", bg: "categories", els: [
         title("Version Wise Tickets", 0.33, 5.0, 4.5, 2.19, 34),
-        { t: "table", x: 5.6, y: 0.55, w: 3.6, colW: [2.0, 1.6], rowH: Array(vers.length + 1).fill(rh), size: 13,
-          header: true, center: true, rows: [["Version number", "Ticket Count"], ...vers.map(([v, n]) => [v, String(n)])] },
-        { t: "doughnut", x: 9.35, y: 0.45, w: 3.8, h: 6.6, labels: vers.map((v) => v[0]), values: vers.map((v) => v[1]), colors: BAR },
+        { t: "table", x: 5.4, y: 0.55, w: 4.0, colW: [1.8, 1.2, 1.0], rowH: Array(vers.length + 1).fill(rh), size: 12,
+          header: true, center: true,
+          rows: [["Version number", "Ticket Count", "Share"], ...vers.map(([v, n]) => [v, num(n), pctTxt(n, vt)])] },
+        insight([`Most issues: version ${vers[0][0]} with ${num(vers[0][1])} tickets (${pctTxt(vers[0][1], vt)})`],
+          5.4, tableEnd + 0.2, 4.0, 1.2),
+        { t: "pie", x: 9.65, y: 0.45, w: 3.5, h: 6.7, labels: vers.map((v) => v[0]), values: vers.map((v) => v[1]), colors: BAR },
       ] });
     }
 
-    // 7. Top 10 ticket types (needs a "Ticket Type" column) ---------------------
-    const types = countBy(tickets, (t) => t.type).slice(0, cfg.top_ticket_types);
+    // 7. Top 10 ticket types (bar graph) ----------------------------------------
+    const types = has.type ? stats.types.slice(0, cfg.top_ticket_types) : [];
     if (types.length) {
       slides.push({ name: "Top ticket types", bg: "plain", els: [
         title(`Top ${types.length} Ticket Types`, 0.67, 0.25, 12.0, 1.03, 36, "center"),
-        { t: "bar", dir: "v", x: 0.6, y: 1.45, w: 12.1, h: 5.65, labels: types.map((x) => x[0]),
+        insight([`${types[0][0]} is the most common ticket type: ${num(types[0][1])} tickets (${pctTxt(types[0][1], T)})`],
+          0.67, 1.2, 12.0, 0.45, "center"),
+        { t: "bar", dir: "v", x: 0.6, y: 1.8, w: 12.1, h: 5.4, labels: types.map((x) => x[0]),
           values: types.map((x) => x[1]), colors: BAR, labelPos: "outEnd", labelColor: C.ink },
       ] });
     }
 
+    // RCA section: per module, one fishbone per issue effect, then the issue logs
+    const tickets = all;
+    const modules = [...new Set(tickets.map((t) => t.module))];
+
     // 8+. Per module: fishbone, repeated issue log, unique issue log -------------
     for (const m of modules) {
       const mt = tickets.filter((t) => t.module === m);
-      slides.push(fishboneSlide(m, mt, cfg));
+      for (const eff of RCA.effectGroups(mt)) slides.push(fishboneSlide(m, eff.tickets, cfg, eff.text));
       const groups = RCA.issueGroups(mt, cfg);
       const repeated = groups.filter((g) => g.n > 1).sort((a, b) => b.n - a.n);
       const unique = groups.filter((g) => g.n === 1);
@@ -169,7 +203,7 @@ window.RCA = window.RCA || {};
     return { size: 9, lines: lines.map((l) => (l.length > limit ? l.slice(0, limit - 1).trimEnd() + "…" : l)) };
   }
 
-  function fishboneSlide(name, mt, cfg) {
+  function fishboneSlide(name, mt, cfg, effect) {
     const [RW, RH] = cfg.reference_image_size;
     const sx = W / RW, sy = H / RH;
     const upper = name.toUpperCase();
@@ -181,7 +215,18 @@ window.RCA = window.RCA || {};
       { t: "text", x: rx * sx, y: ry * sy, w: rw * sx, h: rh * sy, text: `Recurrence-${mt.length}`, size: 18,
         bold: true, font: "fish", color: C.fishRed, valign: "middle", nowrap: true },
     ];
-    const notes = [`${name} – Recurrence ${mt.length}`, ""];
+    // Issue effect at the fish head
+    const [ex, ey, ew, eh] = cfg.effect_box;
+    const eText = shorten(effect, 150);
+    const eSize = [14, 13, 12, 11, 10].find((sz) => {
+      const perLine = Math.floor((ew * sx * 72) / (sz * 0.55));
+      return Math.ceil(eText.length / perLine) * sz * 1.25 / 72 + 0.15 <= eh * sy;
+    }) || 9;
+    els.push({ t: "rect", x: ex * sx, y: ey * sy, w: ew * sx, h: eh * sy, fill: cfg.effect_box_color, radius: 0.08 });
+    els.push({ t: "text", x: ex * sx, y: ey * sy, w: ew * sx, h: eh * sy, text: eText, size: eSize, bold: true,
+      font: "fish", color: "FFFFFF", align: "center", valign: "middle" });
+
+    const notes = [`${name} – Recurrence ${mt.length}`, `Issue effect: ${effect}`, ""];
     for (const cat of cfg.categories) {
       const remarks = RCA.boneRemarks(mt.filter((t) => t.bone === cat.name), cfg);
       const lines = [];
@@ -204,7 +249,7 @@ window.RCA = window.RCA || {};
         font: "fish", color: "000000", paraSpace: 3,
         more: more ? `+${more} more in notes` : "" });
     }
-    return { name: `${name} – fishbone`, bg: "fishbone", els, notes: notes.join("\n"), module: name };
+    return { name: `${name} – ${shorten(effect, 40)}`, bg: "fishbone", els, notes: notes.join("\n"), module: name, effect };
   }
 
   // ---------------------------------------------------------------------------
@@ -216,7 +261,6 @@ window.RCA = window.RCA || {};
     return Math.max(0.42, 0.2 * lines + 0.14);
   }
 
-  const shorten = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + "…" : s);
 
   function issueLogSlides(slides, module, kind, groups, cfg) {
     if (!groups.length) return;
@@ -247,5 +291,5 @@ window.RCA = window.RCA || {};
     });
   }
 
-  Object.assign(RCA, { buildDeck, SLIDE_W: W, SLIDE_H: H, COLORS: C, FONTS: FONT });
+  Object.assign(RCA, { buildDeck, SLIDE_W: W, SLIDE_H: H, COLORS: C, FONTS: FONT, BAR_COLORS: BAR });
 })(window.RCA);

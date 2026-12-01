@@ -1,36 +1,34 @@
 # RCA Report Builder
 
-Upload a ticket export and get the complete RCA presentation:
+Upload the ticket Excel and get the complete RCA presentation, plus a dashboard on the page.
 
-1. Title slide (with reporting period)
-2. Tickets Statistical Overview
-3. Top 10 Modules
-4. Tickets assigned to Engg Team *(only if the sheet has an **Assigned Team** column)*
-5. Top Customers (from **Account Name (Ticket)**)
-6. Version Wise Tickets
-7. Top 10 Ticket Types *(only if the sheet has a **Ticket Type** column)*
-8. For every module: **Fishbone** → **Repeated Issue log** → **Unique Issue log**
+## Rules
 
-You can **view the slides on the page** (with full-screen presenting) or **download the PPT**.
-Everything runs in the browser; the Excel file is never uploaded to any server.
+* **The file is accepted only if it has all 7 headers** (capitals, spaces and brackets are ignored):
+  Ticket ID · Ticket Description · Modules · RCA Remarks · Product Version · Account Name (Ticket) · **Issue Effect**.
+  If any are missing, the page names them and builds nothing.
+* **Tickets whose RCA Remarks is N/A** (also NA, n/a, Not Applicable, or empty) **are ignored completely**:
+  they appear in no figure and on no slide. The page says how many were ignored.
+* **Fishbone = one per module and issue effect.** Tickets are segregated by module, then by Issue Effect.
+  Each group gets its own fishbone: the **Issue Effect is written at the fish head (EFFECT)** and the
+  **RCA Remarks** of those tickets are sorted onto the bones.
+  Example: effect "Unable to log on to Epiplex", cause "ELMS down" on the System Environment bone.
+  Effects worded slightly differently are merged ("log on" = "logon" = "log in", "not able to" = "unable to").
 
-## Required columns
+## Slides
 
-The sheet must have these headers (capitals, spaces and brackets are ignored):
-
-| Header | Used for |
+| Slide | Content |
 |---|---|
-| Ticket ID | Ref ID in the issue logs |
-| Ticket Description | Effect in the issue logs |
-| Modules | One fishbone + issue logs per module, Top 10 Modules |
-| RCA Remarks | Sorted onto the fishbone bones; RCA in the issue logs |
-| Product Version | Build No, Version Wise Tickets, Epiplex Version bone |
-| Account Name (Ticket) | Top Customers |
+| Title | Reporting period (from Created Time if present, or typed on the page) |
+| Tickets Statistical Overview | Tickets considered for RCA, issue effects, modules (+ Closed / Assigned to Engineering when those columns exist) |
+| Top 10 Modules | Tickets per module, top module named |
+| Tickets assigned to Engg Team | Only if an **Engg Involved** column exists (Yes = assigned) |
+| Top 10 Customers | Tickets per Account Name (Ticket) |
+| Version Wise Tickets | Table, pie chart, top version named |
+| Top 10 Ticket Types | Only if a **Ticket Type** column exists |
+| Per module | One fishbone per issue effect, then Repeated and Unique Issue logs (Effect column = Issue Effect) |
 
-If any are missing, the page says which ones and does not build the report.
-
-Optional: **Status (Ticket)** / **Service Level** (keeps only Closed L1/L2 tickets),
-**Ticket Type**, **Assigned Team**.
+Optional columns: Status (Ticket), Engg Involved, Ticket Type, Assigned Team, Created Time.
 
 ## Deploy / update on GitHub Pages
 
@@ -48,20 +46,13 @@ Optional: **Status (Ticket)** / **Service Level** (keeps only Closed L1/L2 ticke
 ## Using it
 
 1. Drop the Excel on the page. Missing headers are reported straight away.
-2. Optional: open **Report details** and type the reporting period and the totals
-   (tickets handled, closed, assigned to engineering) from your full ticket report.
-3. **Presentation** tab: click thumbnails, use ← → keys, or **Present full screen**.
-4. **Tickets and bones** tab: fix any remark that landed on the wrong bone.
+2. **Dashboard** tab: the overview figures, top modules, engineering tickets, customers, versions
+   and ticket types.
+3. **Presentation** tab: every slide; click thumbnails, use ← → keys, or **Present full screen**.
+   The reporting period can be typed here if the sheet has no Created Time column.
+4. **RCA tickets and bones** tab: fix any remark that landed on the wrong bone.
+   The dashboard's *Issue effects by module* table lists every fishbone slide.
 5. **Download PPT**. **Download sorted tickets** gives an Excel showing the bone for each ticket.
-
-## How tickets are grouped
-
-* **Fishbone**: each RCA remark is sorted onto a bone by keywords (see `config.js`).
-* **Repeated Issue log**: the same root cause on 2 or more tickets of a module. Wording
-  variants count as the same cause ("Settings corrupted" = "Settings file corrupted").
-  Count = number of tickets; all their Ref IDs and builds are listed.
-* **Unique Issue log**: root causes seen on one ticket. Tickets with RCA "na" always appear here.
-* Long logs continue on "(contd.)" slides.
 
 ## Changing things
 
@@ -81,4 +72,4 @@ Optional: **Status (Ticket)** / **Service Level** (keeps only Closed L1/L2 ticke
 | `config.js` | Settings: headers, bones, keywords, positions |
 | `assets/` | Fishbone image and template backgrounds |
 | `vendor/` | SheetJS (Excel) and PptxGenJS (PowerPoint) |
-| `sample/sample_tickets.xlsx` | Test file (customer names are made up) |
+| `sample/sample_tickets_with_effect.xlsx` | Test file: your 49 RCA tickets with a made-up Account Name and Issue Effect |

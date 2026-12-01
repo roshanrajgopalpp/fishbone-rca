@@ -14,7 +14,8 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   let cfg = buildConfig();
-  let tickets = [];
+  let tickets = [];      // every ticket whose RCA Remarks is not N/A
+  let stats = null;
   let slides = [];
   let current = 0;
   let fileLabel = "";
@@ -42,7 +43,8 @@
   // Required headers checklist
   // ---------------------------------------------------------------------------
   function renderChecklist(missing = null) {
-    $("#requiredList").innerHTML = Object.values(cfg.required_columns).map((h) => {
+    const req = Object.values(cfg.columns).filter((c) => c.required).map((c) => c.header);
+    $("#requiredList").innerHTML = req.map((h) => {
       const cls = missing === null ? "" : missing.includes(h) ? "missing" : "present";
       return `<li class="${cls}">${esc(h)}</li>`;
     }).join("");
@@ -69,18 +71,22 @@
         err.hidden = false;
         return;
       }
-      const { kept } = RCA.applyFilters(res.rows, cfg);
-      if (!kept.length) {
+      if (!res.rows.length) {
         showEmpty();
-        err.innerHTML = `<h3>No tickets to report on</h3><p>The sheet has the right columns, but no rows with a module${
-          res.optionalFound.includes("status") ? ", or no Closed Level 1 / Level 2 tickets" : ""}.</p>`;
+        err.innerHTML = `<h3>No tickets to report on</h3><p>The sheet has the right columns, but ${
+          res.excluded ? `all ${res.excluded} tickets have RCA Remarks = N/A, so they are ignored` : "no ticket rows"}.</p>`;
         err.hidden = false;
         return;
       }
       overrides.clear();
-      tickets = kept.map((t, i) => ({ ...t, idx: i }));
-      const dropped = res.rows.length - kept.length;
-      fileLabel = `${file.name} (sheet “${res.sheetName}”)${dropped ? `, ${dropped} rows filtered out` : ""}`;
+      tickets = res.rows.map((t, i) => ({ ...t, idx: i }));
+      stats = RCA.computeStats(tickets, cfg, res.has);
+      fileLabel = `${file.name} (sheet “${res.sheetName}”)` +
+        (res.excluded ? ` · ${res.excluded} ticket${res.excluded === 1 ? "" : "s"} with RCA Remarks = N/A ignored` : "");
+      $("#periodHint").textContent = stats.period
+        ? `Leave empty to use “${stats.period}” from the Created Time column.`
+        : "Add a Created Time column to fill this in automatically.";
+      $("#period").placeholder = stats.period || "e.g. Oct 2025 to Mar 2026";
       sortAll();
       fillFilters();
       $("#empty").hidden = true;
@@ -89,10 +95,8 @@
       current = 0;
       await imagesReady;
       rebuild();
-      const extras = [];
-      if (!res.optionalFound.includes("ticket_type")) extras.push("Ticket Type");
-      if (!res.optionalFound.includes("team")) extras.push("Assigned Team");
-      toast(`Loaded ${tickets.length} tickets` + (extras.length ? `. Add ${extras.join(" / ")} columns for the extra slides.` : ""));
+      toast(`Loaded ${tickets.length.toLocaleString("en-US")} tickets in ${stats.effects.length} issue effects` +
+        (res.excluded ? `; ${res.excluded} with RCA = N/A ignored` : ""));
     } catch (e) {
       console.error(e);
       showEmpty();
@@ -118,7 +122,7 @@
   // ---------------------------------------------------------------------------
   // Report details (period + optional totals), remembered in this browser
   // ---------------------------------------------------------------------------
-  const detailInputs = { period: "#period", handled: "#figHandled", closed: "#figClosed", assigned: "#figAssigned" };
+  const detailInputs = { period: "#period" };
   function readDetails() {
     const d = {};
     for (const [k, sel] of Object.entries(detailInputs)) d[k] = $(sel).value.trim();
@@ -128,7 +132,6 @@
     try {
       const d = JSON.parse(localStorage.getItem(DETAILS_STORE) || "{}");
       for (const [k, sel] of Object.entries(detailInputs)) if (d[k]) $(sel).value = d[k];
-      if (Object.values(d).some(Boolean)) $("#detailsForm").open = false;
     } catch (e) { /* ignore */ }
   }
   let detailsTimer;
@@ -145,10 +148,11 @@
   // ---------------------------------------------------------------------------
   function rebuild() {
     const d = readDetails();
-    slides = RCA.buildDeck(tickets, cfg, { period: d.period,
-      figures: { handled: d.handled, closed: d.closed, assigned: d.assigned } });
+    stats.effects = RCA.effectGroups(tickets);
+    slides = RCA.buildDeck(tickets, stats, cfg, { period: d.period });
     current = Math.min(current, slides.length - 1);
     renderStats();
+    renderDashboard();
     renderThumbs();
     renderJump();
     show(current);
@@ -156,13 +160,10 @@
   }
 
   function renderStats() {
-    const mods = new Set(tickets.map((t) => t.module)).size;
     const unmatched = tickets.filter((t) => t.bone === cfg.fallback_category).length;
     $("#stats").innerHTML = `
-      <div><dt>Tickets</dt><dd>${tickets.length}</dd></div>
-      <div><dt>Modules</dt><dd>${mods}</dd></div>
-      <div><dt>Slides</dt><dd>${slides.length}</dd></div>
-      <div><dt>Not sorted onto a bone</dt><dd>${unmatched}</dd></div>
+      <div><dt>Slides in the PPT</dt><dd>${slides.length}</dd></div>
+      <div><dt>RCA remarks not sorted onto a bone</dt><dd>${unmatched}</dd></div>
       ${overrides.size ? `<div><dt>Changed by hand</dt><dd>${overrides.size}</dd></div>` : ""}`;
     $("#fileName").textContent = fileLabel;
   }
@@ -214,6 +215,86 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Dashboard (same figures as the overview slides, from RCA.computeStats)
+  // ---------------------------------------------------------------------------
+  const num = (n) => n.toLocaleString("en-US");
+  const pct = (n, total) => { const v = total ? (n / total) * 100 : 0; return v > 0 && v < 1 ? "&lt;1%" : Math.round(v) + "%"; };
+
+  function hbar(list, colors, label) {
+    return RCA.chartSVG({ t: "bar", dir: "h", w: 6.4, h: Math.max(1.2, list.length * 0.42 + 0.1), label,
+      labels: list.map((x) => x[0]), values: list.map((x) => x[1]), colors, labelPos: "outEnd" });
+  }
+
+  function panel(title, lead, body, wide = false) {
+    return `<section class="dpanel${wide ? " wide" : ""}"><h2>${esc(title)}</h2>${lead ? `<p class="lead">${lead}</p>` : ""}${body}</section>`;
+  }
+
+  function effectsTable() {
+    const rows = [];
+    for (const m of [...new Set(tickets.map((t) => t.module))]) {
+      for (const e of RCA.effectGroups(tickets.filter((t) => t.module === m))) {
+        const causes = RCA.countBy(e.tickets, (t) => t.remarks).slice(0, 2).map(([r, n]) => esc(r) + (n > 1 ? ` (×${n})` : ""));
+        const bones = RCA.countBy(e.tickets, (t) => t.bone).map(([bn]) => `<span class="dot" style="background:${boneColor(bn)}" title="${esc(bn)}"></span>`).join("");
+        rows.push(`<tr><td>${esc(m)}</td><td>${esc(e.text)}</td><td class="num">${e.n}</td><td>${bones}${causes.join("; ")}</td></tr>`);
+      }
+    }
+    return `<div class="scroll"><table class="mini-table effects"><thead><tr><th>Module</th><th>Issue effect</th><th>Tickets</th><th>Main root causes</th></tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
+  }
+
+  function renderDashboard() {
+    const S = stats, T = S.total, BAR = RCA.BAR_COLORS, C = RCA.COLORS;
+    const kpi = (label, n, note, color) =>
+      `<div class="kpi" style="--k:#${color}"><span class="kpi-n">${num(n)}</span><span class="kpi-l">${label}</span>${note ? `<span class="kpi-s">${note}</span>` : ""}</div>`;
+    $("#kpis").innerHTML =
+      kpi("Tickets considered for RCA", T, S.period || "RCA Remarks = N/A are left out", C.teal) +
+      (S.has.status ? kpi("Tickets closed", S.closed, `${pct(S.closed, T)} of these tickets`, C.red) : "") +
+      (S.has.engg ? kpi("Assigned to engineering", S.engg, `${pct(S.engg, T)} had Engg Involved = Yes`, C.orange) : "") +
+      kpi("Issue effects", S.effects.length, "one fishbone each, per module", C.gold) +
+      kpi("Modules", S.modules.length, "", "1A1A8C");
+
+    const mods = S.modules.slice(0, cfg.top_modules);
+    const cust = S.customers.slice(0, cfg.top_customers);
+    const types = S.types.slice(0, cfg.top_ticket_types);
+    let vers = S.versions.slice();
+    if (vers.length > cfg.top_versions) {
+      vers = [...vers.slice(0, cfg.top_versions), ["Others", vers.slice(cfg.top_versions).reduce((a, v) => a + v[1], 0)]];
+    }
+    const vt = vers.reduce((a, v) => a + v[1], 0);
+    const teams = S.enggByTeam.filter(([t]) => t);
+    const b = (s) => `<b>${esc(s)}</b>`;
+
+    let html = "";
+    html += panel(`Top ${mods.length} modules`,
+      mods.length ? `${b(mods[0][0])} reported the most tickets: ${b(num(mods[0][1]))} (${pct(mods[0][1], T)} of all tickets).` : "",
+      hbar(mods, BAR, "Tickets per module"));
+    if (S.has.engg) html += panel("Tickets assigned to Engg team",
+      `${b(num(S.engg))} tickets (${pct(S.engg, T)}) had Engg Involved = Yes, across ${b(S.enggByModule.length)} modules.` +
+      (teams.length ? ` By team: ${teams.map(([t, n]) => `${esc(t)} ${num(n)}`).join(", ")}.` : ""),
+      S.engg ? hbar(S.enggByModule.slice(0, 10), [C.orange], "Engineering tickets per module") : `<p class="sub">No engineering tickets.</p>`);
+    const effs = S.effects.slice(0, 10);
+    html += panel(`Top ${effs.length} issue effects`,
+      effs.length ? `${b(effs[0].text)} is the most common effect: ${b(num(effs[0].n))} tickets (${pct(effs[0].n, T)}).` : "",
+      hbar(effs.map((e) => [e.text.length > 38 ? e.text.slice(0, 37) + "…" : e.text, e.n]), ["010E42"], "Tickets per issue effect"));
+    html += panel(`Top ${cust.length} customers`,
+      cust.length ? `${b(cust[0][0])} reported the most tickets: ${b(num(cust[0][1]))} (${pct(cust[0][1], T)}).` : "",
+      hbar(cust, [C.teal], "Tickets per customer"));
+    html += panel("Version wise tickets",
+      vers.length ? `Most issues: version ${b(vers[0][0])} with ${b(num(vers[0][1]))} tickets (${pct(vers[0][1], vt)}).` : "",
+      `<div class="pie-wrap">${RCA.chartSVG({ t: "pie", w: 3.4, h: 4.6, labels: vers.map((v) => v[0]), values: vers.map((v) => v[1]), colors: BAR, label: "Tickets per version" })}
+        <table class="mini-table"><thead><tr><th>Version</th><th>Tickets</th><th>Share</th></tr></thead><tbody>
+        ${vers.map(([v, n], i) => `<tr><td><span class="dot" style="background:#${BAR[i % BAR.length]}"></span>${esc(v)}</td><td>${num(n)}</td><td>${pct(n, vt)}</td></tr>`).join("")}
+        </tbody></table></div>`);
+    if (S.has.type && types.length) html += panel(`Top ${types.length} ticket types`,
+      types.length ? `${b(types[0][0])} is the most common ticket type: ${b(num(types[0][1]))} tickets (${pct(types[0][1], T)}).` : "",
+      RCA.chartSVG({ t: "bar", dir: "v", w: 13, h: 5.2, labels: types.map((x) => x[0]), values: types.map((x) => x[1]),
+        colors: BAR, labelPos: "outEnd", label: "Tickets per ticket type" }), true);
+    html += panel("Issue effects by module",
+      "Each row is one fishbone slide: the effect sits at the fish head, the root causes on the bones.",
+      effectsTable(), true);
+    $("#dash").innerHTML = html;
+  }
+
+  // ---------------------------------------------------------------------------
   // Tickets tab
   // ---------------------------------------------------------------------------
   function fillFilters() {
@@ -227,17 +308,17 @@
     const q = $("#search").value.trim().toLowerCase();
     const mf = $("#moduleFilter").value, bf = $("#boneFilter").value;
     const list = tickets.filter((t) => (!mf || t.module === mf) && (!bf || t.bone === bf) &&
-      (!q || [t.remarks, t.id, t.account, t.description].some((v) => v.toLowerCase().includes(q))));
+      (!q || [t.remarks, t.id, t.account, t.description, t.effect].some((v) => v.toLowerCase().includes(q))));
     const opts = cfg.categories.map((c) => c.name);
     const rows = list.slice(0, MAX_TABLE_ROWS).map((t) => `
       <tr class="${overrides.has(t.idx) ? "changed" : ""}">
         <td>${esc(t.id)}</td><td>${esc(t.module)}</td><td>${esc(t.account)}</td>
-        <td class="remark">${esc(t.remarks || "—")}</td><td>${esc(t.version)}</td>
+        <td class="remark">${esc(t.effect)}</td><td class="remark">${esc(t.remarks || "—")}</td><td>${esc(t.version)}</td>
         <td><span class="dot" style="background:${boneColor(t.bone)}"></span><select data-i="${t.idx}" aria-label="Bone for ticket ${esc(t.id)}">
           ${opts.map((o) => `<option${o === t.bone ? " selected" : ""}>${esc(o)}</option>`).join("")}</select>
           ${overrides.has(t.idx) ? `<span class="tag">changed</span>` : ""}</td>
       </tr>`).join("");
-    $("#tickets").innerHTML = `<thead><tr><th>Ticket ID</th><th>Module</th><th>Customer</th><th>RCA remarks</th><th>Version</th><th>Bone</th></tr></thead><tbody>${rows}</tbody>`;
+    $("#tickets").innerHTML = `<thead><tr><th>Ticket ID</th><th>Module</th><th>Customer</th><th>Issue effect</th><th>RCA remarks</th><th>Version</th><th>Bone</th></tr></thead><tbody>${rows}</tbody>`;
     $("#ticketNote").textContent = list.length > MAX_TABLE_ROWS
       ? `Showing the first ${MAX_TABLE_ROWS} of ${list.length} tickets. Use the search or filters to narrow the list.`
       : list.length ? "" : "No tickets match these filters.";
@@ -308,13 +389,13 @@
 
   function downloadExcel() {
     const rows = tickets.map((t) => ({
-      "Ticket ID": t.id, Modules: t.module, "Account Name (Ticket)": t.account, "RCA Remarks": t.remarks,
-      "Product Version": t.version, "Ticket Description": t.description, Bone: t.bone,
+      "Ticket ID": t.id, Modules: t.module, "Account Name (Ticket)": t.account, "Issue Effect": t.effect,
+      "RCA Remarks": t.remarks, "Product Version": t.version, "Ticket Description": t.description, Bone: t.bone,
       "How it was sorted": overrides.has(t.idx) ? "Changed by hand" : t.auto === cfg.fallback_category ? "No keyword matched" : "Keyword match",
     }));
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(rows);
-    ws["!cols"] = [{ wch: 11 }, { wch: 22 }, { wch: 22 }, { wch: 60 }, { wch: 14 }, { wch: 70 }, { wch: 22 }, { wch: 20 }];
+    ws["!cols"] = [{ wch: 11 }, { wch: 22 }, { wch: 22 }, { wch: 45 }, { wch: 55 }, { wch: 14 }, { wch: 60 }, { wch: 22 }, { wch: 20 }];
     XLSX.utils.book_append_sheet(wb, ws, "Tickets");
     const mods = [...new Set(tickets.map((t) => t.module))];
     const matrix = mods.map((m) => {
@@ -349,7 +430,7 @@
   document.addEventListener("drop", (e) => { if (!dz.contains(e.target)) { e.preventDefault(); handleFile(e.dataTransfer.files[0]); } });
 
   // tabs
-  const tabs = [["#tabSlides", "#panelSlides"], ["#tabTickets", "#panelTickets"]];
+  const tabs = [["#tabDash", "#panelDash"], ["#tabSlides", "#panelSlides"], ["#tabTickets", "#panelTickets"]];
   tabs.forEach(([tab, panel]) => $(tab).addEventListener("click", () => {
     tabs.forEach(([t, p]) => { $(t).setAttribute("aria-selected", t === tab); $(p).hidden = p !== panel; });
   }));
