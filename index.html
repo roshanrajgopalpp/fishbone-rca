@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=2026.12.01">
+  <link rel="stylesheet" href="styles.css?v=2026.12.01b">
 </head>
 <body>
   <header class="bar">
@@ -20,7 +20,7 @@
       </svg>
       <div>
         <h1>RCA Report Builder</h1>
-        <p>Ticket statistics, fishbone and issue logs for every module, from one ticket export <span class="version">· version 2026.12.01</span></p>
+        <p>Ticket statistics, fishbone and issue logs for every module, from one ticket export <span class="version">· version 2026.12.01b</span></p>
       </div>
     </div>
     <div class="actions" id="actions" hidden>
@@ -46,9 +46,9 @@
         <h2>The sheet must have these column headers</h2>
         <ul class="checklist" id="requiredList"></ul>
         <p class="hint">
-          Tickets whose <b>RCA Remarks</b> is <b>N/A</b> (or empty) are ignored. For every module, each
-          <b>Issue Effect</b> gets its own fishbone: the effect is written at the fish head and the RCA remarks of those
-          tickets go on the bones. Optional columns add more: <b>Status (Ticket)</b>, <b>Engg Involved</b>,
+          Only <b>L1 / L2</b> tickets are used (when the sheet has a Service Level column), and tickets whose
+          <b>RCA Remarks</b> is <b>N/A</b> are ignored. Every module gets one fishbone, with its <b>Issue Effects</b> at the
+          fish head and its RCA remarks on the bones (a repeated issue once), followed by its issue log. Optional columns add more: <b>Service Level</b>, <b>Status (Ticket)</b>, <b>Engg Involved</b>,
           <b>Ticket Type</b>, <b>Assigned Team</b>, <b>Created Time</b>.
           Files are read inside your browser and are never uploaded anywhere.
         </p>
@@ -143,14 +143,14 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="vendor/xlsx.full.min.js?v=2026.12.01"></script>
-  <script src="vendor/pptxgen.bundle.js?v=2026.12.01"></script>
-  <script src="config.js?v=2026.12.01"></script>
-  <script src="assets/fishbone-image.js?v=2026.12.01"></script>
-  <script src="assets/template-images.js?v=2026.12.01"></script>
-  <script src="data.js?v=2026.12.01"></script>
-  <script src="deck.js?v=2026.12.01"></script>
-  <script src="render.js?v=2026.12.01"></script>
-  <script src="app.js?v=2026.12.01"></script>
+  <script src="vendor/xlsx.full.min.js?v=2026.12.01b"></script>
+  <script src="vendor/pptxgen.bundle.js?v=2026.12.01b"></script>
+  <script src="config.js?v=2026.12.01b"></script>
+  <script src="assets/fishbone-image.js?v=2026.12.01b"></script>
+  <script src="assets/template-images.js?v=2026.12.01b"></script>
+  <script src="data.js?v=2026.12.01b"></script>
+  <script src="deck.js?v=2026.12.01b"></script>
+  <script src="render.js?v=2026.12.01b"></script>
+  <script src="app.js?v=2026.12.01b"></script>
 </body>
 </html>

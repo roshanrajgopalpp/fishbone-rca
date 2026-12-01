@@ -9,15 +9,20 @@
  * excluded_rca_values : tickets whose RCA Remarks is one of these (or empty) are
  *           ignored completely - they appear on no slide and in no figure.
  *
- * Consolidation (keeps the deck short):
- *   - Similar issue effects are merged ("Capture file not saved" ~ "Unable to save capture").
- *   - A fishbone is made for each issue effect that has at least min_tickets_per_fishbone
- *     tickets, at most max_fishbones_per_module per module. The effect is written under the
- *     fish head (effect_box); the RCA remarks of those tickets become short factors on the bones.
- *   - Each module gets ONE issue log (all its tickets, recurring factors first).
- *   - Modules with fewer than min_tickets_for_module_slides tickets get no slides of their own;
- *     they share one "Other modules" issue log at the end.
- *   - module_order: "excel" (order in the sheet) or "count" (most tickets first).
+ * How the RCA section is built (one fishbone per module):
+ *   1. Only L1 / L2 tickets are used when a Service Level column exists
+ *      (a value counts if it starts with one of service_levels_included).
+ *   2. Tickets whose RCA Remarks is N/A are left out completely.
+ *   3. Every module gets ONE fishbone:
+ *        - the bones show the module's RCA remarks as short factors; a remark that
+ *          repeats (same or similar wording) is shown ONCE
+ *        - the head (EFFECT) lists the module's issue effects, each once, most common
+ *          first, up to max_effects_at_head (the rest are in the speaker notes)
+ *   4. The fishbone is followed by the module's issue log: one row per issue with
+ *      Count (occurrences), Ref IDs, Build No (versions), Factors and Effect.
+ *   min_tickets_for_module_slides: modules with fewer tickets share one
+ *      "Other modules" issue log instead (1 = every module gets its own slides).
+ *   module_order: "excel" (order in the sheet) or "count" (most tickets first).
  *
  * Optional columns add figures when present:
  *   Status (Ticket) -> "Total No of Tickets Closed" (closed_status_values)
@@ -97,6 +102,15 @@ window.FISHBONE_CONFIG = {
         "Ticket Status"
       ]
     },
+    "service_level": {
+      "header": "Service Level",
+      "required": false,
+      "aliases": [
+        "Service Level (Ticket)",
+        "Support Level",
+        "Level"
+      ]
+    },
     "engg": {
       "header": "Engg Involved",
       "required": false,
@@ -148,6 +162,12 @@ window.FISHBONE_CONFIG = {
     "--",
     "."
   ],
+  "service_levels_included": [
+    "Level 1",
+    "Level 2",
+    "L1",
+    "L2"
+  ],
   "closed_status_values": [
     "Closed"
   ],
@@ -164,9 +184,9 @@ window.FISHBONE_CONFIG = {
   "top_versions": 8,
   "issue_log_rows_height": 3.55,
   "module_order": "excel",
-  "min_tickets_per_fishbone": 2,
-  "max_fishbones_per_module": 2,
-  "min_tickets_for_module_slides": 2,
+  "min_tickets_for_module_slides": 1,
+  "max_effects_at_head": 3,
+  "show_factor_counts": false,
   "reference_image_size": [
     1120,
     633

@@ -174,12 +174,12 @@ window.RCA = window.RCA || {};
     }
 
     // RCA section ---------------------------------------------------------------
-    //   per module: a fishbone for each recurring issue effect (max 2), then one issue log
-    //   modules with a single ticket: one combined "Other modules" issue log at the end
+    //   every module: ONE fishbone (factors on the bones, issue effects at the head),
+    //   followed by its issue log (count, ref IDs, versions per issue)
     const others = [];
     for (const p of rcaPlan(all, cfg)) {
       if (p.small) { others.push(...RCA.issueGroups(p.tickets, cfg)); continue; }
-      for (const e of p.fishbones) slides.push(fishboneSlide(p.module, e.tickets, cfg, e.text));
+      slides.push(fishboneSlide(p.module, p.tickets, cfg, p.effects));
       issueLogSlides(slides, p.module, RCA.issueGroups(p.tickets, cfg), cfg, false);
     }
     if (others.length) issueLogSlides(slides, "Other modules", others, cfg, true);
@@ -197,8 +197,8 @@ window.RCA = window.RCA || {};
       const mt = tickets.filter((t) => t.module === m);
       const effects = RCA.effectGroups(mt);
       const small = mt.length < cfg.min_tickets_for_module_slides;
-      const fishbones = small ? [] : effects.filter((e) => e.n >= cfg.min_tickets_per_fishbone).slice(0, cfg.max_fishbones_per_module);
-      return { module: m, tickets: mt, effects, fishbones, small };
+      const headEffects = small ? [] : effects.slice(0, cfg.max_effects_at_head);
+      return { module: m, tickets: mt, effects, headEffects, small };
     });
   }
 
@@ -215,7 +215,7 @@ window.RCA = window.RCA || {};
     return { size: 9, lines: lines.map((l) => shorten(l, limit)) };
   }
 
-  function fishboneSlide(name, mt, cfg, effect) {
+  function fishboneSlide(name, mt, cfg, effects) {
     const [RW, RH] = cfg.reference_image_size;
     const sx = W / RW, sy = H / RH;
     const [tx, ty, tw, th] = cfg.title_box;
@@ -227,17 +227,22 @@ window.RCA = window.RCA || {};
         bold: true, font: "fish", color: C.fishRed, valign: "middle", nowrap: true },
     ];
 
-    // Issue effect under the fish head: no background, bold black text
+    // Issue effects under the fish head: each effect once, most common first,
+    // no background, bold black text
     const [ex, ey, ew, eh] = cfg.effect_box;
-    const eText = shorten(effect, 110);
-    const eSize = [16, 14, 13, 12, 11].find((sz) => {
+    const shown = effects.slice(0, cfg.max_effects_at_head);
+    const eLines = shown.map((e) => shorten(e.text, 80));
+    if (effects.length > shown.length) eLines.push(`+${effects.length - shown.length} more (see notes)`);
+    const eSize = [16, 14, 13, 12, 11, 10].find((sz) => {
       const perLine = Math.floor((ew * sx * 72) / (sz * 0.56));
-      return Math.ceil(eText.length / perLine) * sz * 1.25 / 72 + 0.12 <= eh * sy;
-    }) || 10;
-    els.push({ t: "text", x: ex * sx, y: ey * sy, w: ew * sx, h: eh * sy, text: eText, size: eSize, bold: true,
-      font: "fish", color: "000000", align: "center", valign: "top" });
+      const lines = eLines.reduce((a, l) => a + Math.ceil(l.length / perLine), 0);
+      return (lines * sz * 1.25) / 72 + ((eLines.length - 1) * 5) / 72 + 0.12 <= eh * sy;
+    }) || 9;
+    els.push({ t: "text", x: ex * sx, y: ey * sy, w: ew * sx, h: eh * sy, paragraphs: eLines, size: eSize, bold: true,
+      font: "fish", color: "000000", align: "center", valign: "top", paraSpace: 5 });
 
-    const notes = [`${name} – Recurrence ${mt.length}`, `Issue effect: ${effect}`, ""];
+    const notes = [`${name} – Recurrence ${mt.length}`, "Issue effects:",
+      ...effects.map((e) => `   - ${e.text} (${e.n} ticket${e.n === 1 ? "" : "s"})`), ""];
     for (const cat of cfg.categories) {
       const factors = RCA.boneFactors(mt.filter((t) => t.bone === cat.name));
       const lines = [];
@@ -246,7 +251,8 @@ window.RCA = window.RCA || {};
         lines.push(...vers.slice(0, cfg.max_versions));
         if (vers.length) notes.push("Product versions: " + vers.join(", "));
       }
-      lines.push(...factors.slice(0, cfg.max_items_per_bone).map((f) => f.label + (f.n > 1 ? ` (×${f.n})` : "")));
+      // a repeated issue is shown once (its count is in the issue log)
+      lines.push(...factors.slice(0, cfg.max_items_per_bone).map((f) => f.label + (cfg.show_factor_counts && f.n > 1 ? ` (×${f.n})` : "")));
       if (factors.length) { notes.push(cat.name + ":"); factors.forEach((f) => notes.push(`   - ${f.full}${f.n > 1 ? ` (${f.n} tickets)` : ""}`)); }
       if (!lines.length) continue;
       if (cat.label_on_image === false && cat.label) {
@@ -259,7 +265,7 @@ window.RCA = window.RCA || {};
       els.push({ t: "text", x: bx * sx, y: by * sy, w: bw * sx, h: bh * sy, paragraphs: fit.lines, size: fit.size,
         font: "fish", color: "000000", paraSpace: 3, more: more ? `+${more} more in notes` : "" });
     }
-    return { name: `${name} – ${shorten(effect, 40)}`, bg: "fishbone", els, notes: notes.join("\n"), module: name, effect };
+    return { name: `${name} – fishbone`, bg: "fishbone", els, notes: notes.join("\n"), module: name };
   }
 
   // ---------------------------------------------------------------------------

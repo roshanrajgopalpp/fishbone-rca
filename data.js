@@ -64,16 +64,22 @@ window.RCA = window.RCA || {};
     const col = {};
     for (const [key, c] of cols) col[key] = best.find(c);
     const has = {};
-    for (const key of ["status", "engg", "type", "team", "created"]) has[key] = col[key] !== undefined;
+    for (const key of ["status", "service_level", "engg", "type", "team", "created"]) has[key] = col[key] !== undefined;
+    const levels = cfg.service_levels_included.map(norm);
     const yes = new Set(cfg.engg_yes_values.map((v) => v.toLowerCase()));
     const rows = [];
-    let excluded = 0;
+    let excluded = 0, notL1L2 = 0;
     for (let r = best.headerRow + 1; r < best.aoa.length; r++) {
       const row = best.aoa[r] || [];
       const get = (k) => (col[k] === undefined ? null : row[col[k]]);
       const id = cleanId(get("id"));
       const module = clean(get("module"));
       if (!id && !module) continue; // empty line
+      // 1. only L1 / L2 tickets (when the sheet has a Service Level column)
+      if (has.service_level && levels.length) {
+        const lv = norm(get("service_level"));
+        if (!levels.some((l) => lv.startsWith(l))) { notL1L2++; continue; }
+      }
       const remarks = fixText(get("remarks"));
       if (isExcludedRca(remarks, cfg)) { excluded++; continue; } // RCA = N/A -> not part of the output
       rows.push({
@@ -91,7 +97,7 @@ window.RCA = window.RCA || {};
         created: has.created ? toDate(get("created")) : null,
       });
     }
-    return { ok: true, rows, excluded, has, sheetName: best.sheetName };
+    return { ok: true, rows, excluded, notL1L2, has, sheetName: best.sheetName };
   }
 
   /** RCA Remarks is N/A (or empty): the ticket is left out of everything. */

@@ -2,23 +2,21 @@
 
 Upload the ticket Excel and get the complete RCA presentation, plus a dashboard on the page.
 
-## Rules
+## How the report is built (your RCA process)
 
-* **The file is accepted only if it has all 7 headers** (capitals, spaces and brackets are ignored):
-  Ticket ID · Ticket Description · Modules · RCA Remarks · Product Version · Account Name (Ticket) · **Issue Effect**.
-  If any are missing, the page names them and builds nothing.
-* **Tickets whose RCA Remarks is N/A** (also NA, n/a, Not Applicable, or empty) **are ignored completely**:
-  they appear in no figure and on no slide. The page says how many were ignored.
-* **Consolidated fishbones** (keeps the deck short and easy to present):
-  * Similar issue effects are merged ("Capture save issue" = "Capture file not saved" = "Unable to save the capture").
-  * A fishbone is made only for an effect that **recurs** (2+ tickets), at most 2 per module.
-  * The **issue effect is written under the fish head** in bold black, with no background.
-  * The bones show **short consolidated factors** from the RCA Remarks, e.g. "Settings corrupted (×8)",
-    "ELMS down (×6)". Full remarks are in the speaker notes.
-  * Each module gets **one issue log** (Count · Ref ID · Build No · Factors · Effect), recurring factors first.
-  * Modules with a single ticket share one **"Other modules"** issue log at the end.
-  * All limits are in `config.js` (`min_tickets_per_fishbone`, `max_fishbones_per_module`,
-    `min_tickets_for_module_slides`, `max_items_per_bone`).
+1. **Only L1 and L2 tickets** are used (when the sheet has a **Service Level** column; a value counts if it
+   starts with "Level 1", "Level 2", "L1" or "L2").
+2. **Tickets whose RCA Remarks is N/A** (also NA, n/a, Not Applicable or empty) **are left out** of everything.
+3. **Every module gets one fishbone**:
+   * the **bones** show the module's RCA remarks as short factors, sorted onto the bones by keyword;
+     **a repeated issue is shown only once** (same or similar wording counts as the same issue);
+   * the **head (EFFECT)** lists the module's **Issue Effects**, each once, most common first
+     (bold black text, no background; more than 3 are listed in the speaker notes).
+4. The fishbone is followed by the module's **issue log**: one row per issue with **Count** (how often it
+   occurred), **Ref ID** (all ticket numbers), **Build No** (versions), **Factors** and **Effect**.
+
+The file is accepted only if it has these 7 headers: Ticket ID · Ticket Description · Modules · RCA Remarks ·
+Product Version · Account Name (Ticket) · Issue Effect. Missing headers are named on the page.
 
 ## Slides
 
@@ -31,9 +29,9 @@ Upload the ticket Excel and get the complete RCA presentation, plus a dashboard 
 | Top 10 Customers | Tickets per Account Name (Ticket) |
 | Version Wise Tickets | Table, pie chart, top version named |
 | Top 10 Ticket Types | Only if a **Ticket Type** column exists |
-| Per module | A fishbone for each recurring issue effect, then one Issue log; single-ticket modules in one "Other modules" log |
+| Per module | One fishbone (factors on the bones, issue effects at the head), then the module's issue log |
 
-Optional columns: Status (Ticket), Engg Involved, Ticket Type, Assigned Team, Created Time.
+Optional columns: Service Level, Status (Ticket), Engg Involved, Ticket Type, Assigned Team, Created Time.
 
 ## Deploy / update on GitHub Pages
 
@@ -77,4 +75,4 @@ Optional columns: Status (Ticket), Engg Involved, Ticket Type, Assigned Team, Cr
 | `config.js` | Settings: headers, bones, keywords, positions |
 | `assets/` | Fishbone image and template backgrounds |
 | `vendor/` | SheetJS (Excel) and PptxGenJS (PowerPoint) |
-| `sample/sample_tickets.xlsx` | Test file: your 49 RCA tickets with made-up Account Name and Issue Effect values |
+| `sample/sample_tickets.xlsx` | Test file: your 49 RCA tickets with made-up Account Name, Issue Effect and Service Level values |

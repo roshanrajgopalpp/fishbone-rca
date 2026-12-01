@@ -73,8 +73,8 @@
       }
       if (!res.rows.length) {
         showEmpty();
-        err.innerHTML = `<h3>No tickets to report on</h3><p>The sheet has the right columns, but ${
-          res.excluded ? `all ${res.excluded} tickets have RCA Remarks = N/A, so they are ignored` : "no ticket rows"}.</p>`;
+        err.innerHTML = `<h3>No tickets to report on</h3><p>The sheet has the right columns, but no L1/L2 tickets with an RCA remark` +
+          ` (${res.notL1L2} non-L1/L2 tickets skipped, ${res.excluded} with RCA Remarks = N/A ignored).</p>`;
         err.hidden = false;
         return;
       }
@@ -82,6 +82,7 @@
       tickets = res.rows.map((t, i) => ({ ...t, idx: i }));
       stats = RCA.computeStats(tickets, cfg, res.has);
       fileLabel = `${file.name} (sheet “${res.sheetName}”)` +
+        (res.notL1L2 ? ` · ${res.notL1L2} non-L1/L2 ticket${res.notL1L2 === 1 ? "" : "s"} skipped` : "") +
         (res.excluded ? ` · ${res.excluded} ticket${res.excluded === 1 ? "" : "s"} with RCA Remarks = N/A ignored` : "");
       $("#periodHint").textContent = stats.period
         ? `Leave empty to use “${stats.period}” from the Created Time column.`
@@ -232,11 +233,11 @@
   function effectsTable() {
     const rows = [];
     for (const p of RCA.rcaPlan(tickets, cfg)) {
-      const fish = new Set(p.fishbones);
+      const head = new Set(p.headEffects);
       for (const e of p.effects) {
         const factors = RCA.boneFactors(e.tickets).slice(0, 3)
           .map((f) => `<span class="dot" style="background:${boneColor(mode(f, e))}"></span>${esc(f.label)}${f.n > 1 ? ` (×${f.n})` : ""}`);
-        const where = fish.has(e) ? `<span class="pill on">Fishbone</span>` : `<span class="pill">${p.small ? "Other modules log" : "Issue log only"}</span>`;
+        const where = head.has(e) ? `<span class="pill on">Fish head</span>` : `<span class="pill">${p.small ? "Other modules log" : "Notes + issue log"}</span>`;
         rows.push(`<tr><td>${esc(p.module)}</td><td>${esc(e.text)}</td><td class="num">${e.n}</td><td>${factors.join("<br>")}</td><td>${where}</td></tr>`);
       }
     }
@@ -256,7 +257,7 @@
       kpi("Tickets considered for RCA", T, S.period || "RCA Remarks = N/A are left out", C.teal) +
       (S.has.status ? kpi("Tickets closed", S.closed, `${pct(S.closed, T)} of these tickets`, C.red) : "") +
       (S.has.engg ? kpi("Assigned to engineering", S.engg, `${pct(S.engg, T)} had Engg Involved = Yes`, C.orange) : "") +
-      kpi("Issue effects", S.effects.length, "recurring ones get a fishbone", C.gold) +
+      kpi("Issue effects", S.effects.length, "shown at the fish heads", C.gold) +
       kpi("Modules", S.modules.length, "", "1A1A8C");
 
     const mods = S.modules.slice(0, cfg.top_modules);
@@ -296,7 +297,7 @@
       RCA.chartSVG({ t: "bar", dir: "v", w: 13, h: 5.2, labels: types.map((x) => x[0]), values: types.map((x) => x[1]),
         colors: BAR, labelPos: "outEnd", label: "Tickets per ticket type" }), true);
     html += panel("Issue effects by module",
-      "Recurring effects get a fishbone (effect at the head, factors on the bones); one-off effects appear in the issue log only.",
+      "Each module has one fishbone: its issue effects are written at the fish head and the factors (RCA remarks, each repeated issue once) on the bones.",
       effectsTable(), true);
     $("#dash").innerHTML = html;
   }
