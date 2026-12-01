@@ -1,32 +1,32 @@
 :root {
-  --paper: #eef1f5;
+  /* Light theme (default): completely white */
+  --paper: #ffffff;
   --surface: #ffffff;
   --ink: #13203f;
   --muted: #5a6479;
-  --line: #d7dce5;
+  --line: #e2e6ec;
   --accent: #c00000;
   --accent-ink: #ffffff;
-  --track: #e3e7ee;
+  --track: #f1f3f6;
   --focus: #1a1a8c;
   --ok: #1e7a46;
-  --shadow: 0 1px 2px rgba(19, 32, 63, .08), 0 8px 24px rgba(19, 32, 63, .08);
+  --shadow: 0 1px 2px rgba(19, 32, 63, .06), 0 6px 18px rgba(19, 32, 63, .07);
   --font: "Archivo", "Segoe UI", system-ui, -apple-system, sans-serif;
   color-scheme: light;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --paper: #0f1626;
-    --surface: #172036;
-    --ink: #e6eaf2;
-    --muted: #9aa5bd;
-    --line: #2a3550;
-    --accent: #e0353b;
-    --track: #24304a;
-    --focus: #8fa8ff;
-    --ok: #4cc283;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .3);
-    color-scheme: dark;
-  }
+/* Dark theme: chosen with the toggle in the top bar (saved per browser) */
+html[data-theme="dark"] {
+  --paper: #0f1626;
+  --surface: #172036;
+  --ink: #e6eaf2;
+  --muted: #9aa5bd;
+  --line: #2a3550;
+  --accent: #e0353b;
+  --track: #24304a;
+  --focus: #8fa8ff;
+  --ok: #4cc283;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .3);
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -239,3 +239,64 @@ dialog::backdrop { background: rgba(10, 16, 30, .45); }
 .pill.on { border-color: #010e42; background: #010e42; color: #fff; }
 .mini-table.effects td:nth-child(5), .mini-table.effects th:nth-child(5) { text-align: left; }
 .version { opacity: .75; white-space: nowrap; }
+
+/* ---------- theme toggle ---------- */
+.bar-right { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.theme-toggle {
+  display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 600;
+}
+.theme-toggle:hover { background: var(--track); }
+.theme-toggle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.theme-toggle .moon { display: none; }
+html[data-theme="dark"] .theme-toggle .moon { display: inline; }
+html[data-theme="dark"] .theme-toggle .sun { display: none; }
+
+/* ---------- recent uploads ---------- */
+.recent { margin-top: 26px; }
+.recent h2 { font-size: 15px; margin-bottom: 4px; }
+.recent-list { list-style: none; margin: 8px 0 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.recent-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; align-items: center; padding: 10px 14px; }
+.recent-list li + li { border-top: 1px solid var(--line); }
+.recent-list .fname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-list .meta { grid-column: 1; color: var(--muted); font-size: 13px; }
+.recent-list .btns { grid-column: 2; grid-row: 1 / span 2; display: flex; gap: 6px; }
+.recent-list button { padding: 6px 10px; font-size: 13px; }
+.recent-empty { color: var(--muted); font-size: 14px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 10px; margin-top: 8px; }
+
+/* ---------- sign in ---------- */
+.login { display: flex; justify-content: center; padding: 6vh 0 4vh; }
+.login-card { width: min(440px, 100%); border: 1px solid var(--line); border-radius: 14px; padding: 26px 28px; background: var(--surface); box-shadow: var(--shadow); }
+.login-card h2 { font-size: 22px; margin-bottom: 14px; }
+.portal-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 10px; background: var(--track); }
+.portal-switch button { border: 0; border-radius: 7px; padding: 9px 10px; font-weight: 600; cursor: pointer; background: transparent; color: var(--muted); }
+.portal-switch button[aria-selected="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.login-form { display: grid; gap: 12px; margin: 4px 0 8px; }
+.login-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.login-form input { border: 1px solid var(--line); border-radius: 6px; padding: 9px 11px; background: var(--surface); font-weight: 400; }
+.login-form .primary { margin-top: 4px; padding: 10px 16px; }
+.login-error { margin: 8px 0; padding: 9px 12px; border-radius: 8px; font-size: 14px;
+  background: color-mix(in srgb, var(--accent) 9%, var(--surface)); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); }
+
+/* ---------- account bar ---------- */
+.account { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.who { font-size: 13px; color: var(--muted); margin-right: 4px; }
+.role-pill { display: inline-block; margin-left: 4px; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--track); color: var(--ink); }
+
+/* ---------- admin pages ---------- */
+.admin-tabs { margin-bottom: 18px; }
+#adminUsers .panel + .panel { margin-top: 16px; }
+.user-form { align-items: end; }
+.user-form .form-submit { display: flex; align-items: flex-end; }
+.user-form select { border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; background: var(--surface); font-weight: 400; }
+.row-actions { white-space: nowrap; text-align: right; }
+.row-actions button { padding: 6px 10px; font-size: 13px; margin-left: 4px; }
+.sub-inline { color: var(--muted); font-size: 12px; }
+#adminUploads .tickets td, #adminUsers .tickets td { vertical-align: middle; }
+#usersTable select { border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; background: var(--surface); }
+
+/* ---------- user portal ---------- */
+.upload-result { margin-top: 16px; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--line); font-size: 14px; }
+.upload-result.good { border-color: color-mix(in srgb, var(--ok) 50%, transparent); background: color-mix(in srgb, var(--ok) 8%, var(--surface)); }
+.upload-result.bad { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }

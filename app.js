@@ -53,7 +53,7 @@
   // ---------------------------------------------------------------------------
   // Loading
   // ---------------------------------------------------------------------------
-  async function handleFile(file) {
+  async function handleFile(file, opts = {}) {
     if (!file) return;
     const err = $("#error");
     err.hidden = true;
@@ -96,6 +96,12 @@
       current = 0;
       await imagesReady;
       rebuild();
+      const summary = { tickets: tickets.length, modules: stats.modules.length };
+      if (!opts.skipSave) {
+        if (RCA.onAccepted) RCA.onAccepted(file, summary);           // signed in: store in Supabase
+        else RCA.history.save(file, summary).then(renderRecent)      // no login: keep in this browser
+          .catch((e) => console.warn("Could not keep this file in Recent uploads:", e));
+      }
       toast(`Loaded ${tickets.length.toLocaleString("en-US")} tickets in ${stats.effects.length} issue effects` +
         (res.excluded ? `; ${res.excluded} with RCA = N/A ignored` : ""));
     } catch (e) {
@@ -282,10 +288,10 @@
     const effs = S.effects.slice(0, 10);
     html += panel(`Top ${effs.length} issue effects`,
       effs.length ? `${b(effs[0].text)} is the most common effect: ${b(num(effs[0].n))} tickets (${pct(effs[0].n, T)}).` : "",
-      hbar(effs.map((e) => [e.text.length > 38 ? e.text.slice(0, 37) + "…" : e.text, e.n]), ["010E42"], "Tickets per issue effect"));
+      hbar(effs.map((e) => [e.text.length > 38 ? e.text.slice(0, 37) + "…" : e.text, e.n]), ["4361C2"], "Tickets per issue effect"));
     html += panel(`Top ${cust.length} customers`,
       cust.length ? `${b(cust[0][0])} reported the most tickets: ${b(num(cust[0][1]))} (${pct(cust[0][1], T)}).` : "",
-      hbar(cust, [C.teal], "Tickets per customer"));
+      hbar(cust, ["2E8597"], "Tickets per customer"));
     html += panel("Version wise tickets",
       vers.length ? `Most issues: version ${b(vers[0][0])} with ${b(num(vers[0][1]))} tickets (${pct(vers[0][1], vt)}).` : "",
       `<div class="pie-wrap">${RCA.chartSVG({ t: "pie", w: 3.4, h: 4.6, labels: vers.map((v) => v[0]), values: vers.map((v) => v[1]), colors: BAR, label: "Tickets per version" })}
@@ -426,6 +432,64 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Theme toggle (light = white, dark), remembered in this browser
+  // ---------------------------------------------------------------------------
+  function setTheme(theme) {
+    const dark = theme === "dark";
+    if (dark) document.documentElement.dataset.theme = "dark";
+    else delete document.documentElement.dataset.theme;
+    try { localStorage.setItem("rca-theme", dark ? "dark" : "light"); } catch (e) { /* ignore */ }
+    const btn = $("#themeToggle");
+    btn.setAttribute("aria-pressed", dark);
+    btn.setAttribute("aria-label", dark ? "Dark theme on. Switch to light theme" : "Light theme on. Switch to dark theme");
+    $("#themeLabel").textContent = dark ? "Dark" : "Light";
+  }
+
+  // ---------------------------------------------------------------------------
+  // Recent uploads (last 10, stored in this browser)
+  // ---------------------------------------------------------------------------
+  const when = (ms) => new Date(ms).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB");
+
+  async function renderRecent() {
+    let items = [];
+    try { items = await RCA.history.list(); } catch (e) { /* storage unavailable */ }
+    const html = items.length
+      ? `<ul class="recent-list">${items.map((it) => `
+          <li>
+            <span class="fname" title="${esc(it.name)}">${esc(it.name)}</span>
+            <span class="btns">
+              <button type="button" class="primary" data-act="open" data-id="${it.id}">Open</button>
+              <button type="button" class="ghost" data-act="download" data-id="${it.id}">Download</button>
+              <button type="button" class="ghost" data-act="remove" data-id="${it.id}" aria-label="Remove ${esc(it.name)}">Remove</button>
+            </span>
+            <span class="meta">${when(it.savedAt)} · ${kb(it.size)}${it.tickets != null ? ` · ${it.tickets} tickets, ${it.modules} modules` : ""}</span>
+          </li>`).join("")}</ul>`
+      : `<p class="recent-empty">No files yet. Files you open here will be listed so you can open or download them again.</p>`;
+    $("#recentEmpty").innerHTML = html;
+    $("#recentDlgList").innerHTML = html;
+  }
+
+  async function onRecentClick(e) {
+    const btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    const id = +btn.dataset.id;
+    const item = await RCA.history.get(id);
+    if (!item) { renderRecent(); return; }
+    const file = new File([item.data], item.name, { type: item.type || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    if (btn.dataset.act === "open") {
+      if ($("#recentDialog").open) $("#recentDialog").close();
+      handleFile(file);
+    } else if (btn.dataset.act === "download") {
+      saveBlob(file, item.name);
+    } else if (btn.dataset.act === "remove") {
+      await RCA.history.remove(id);
+      renderRecent();
+      toast(`Removed ${item.name} from Recent uploads`);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // Events
   // ---------------------------------------------------------------------------
   const dz = $("#dropzone");
@@ -435,7 +499,11 @@
   ["dragleave", "drop"].forEach((ev) => dz.addEventListener(ev, () => dz.classList.remove("over")));
   dz.addEventListener("drop", (e) => { e.preventDefault(); handleFile(e.dataTransfer.files[0]); });
   document.addEventListener("dragover", (e) => e.preventDefault());
-  document.addEventListener("drop", (e) => { if (!dz.contains(e.target)) { e.preventDefault(); handleFile(e.dataTransfer.files[0]); } });
+  document.addEventListener("drop", (e) => {
+    e.preventDefault();
+    const builderOnScreen = !$("#empty").hidden || !$("#report").hidden;
+    if (builderOnScreen && !dz.contains(e.target)) handleFile(e.dataTransfer.files[0]);
+  });
 
   // tabs
   const tabs = [["#tabDash", "#panelDash"], ["#tabSlides", "#panelSlides"], ["#tabTickets", "#panelTickets"]];
@@ -483,6 +551,32 @@
   $("#kwReset").addEventListener("click", resetKeywords);
   $("#kwForm").addEventListener("submit", saveKeywords);
 
+  $("#themeToggle").addEventListener("click", () =>
+    setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark"));
+  $("#recentEmpty").addEventListener("click", onRecentClick);
+  $("#recentDlgList").addEventListener("click", onRecentClick);
+  $("#btnRecent").addEventListener("click", () => {
+    if (RCA.openUploads) { RCA.openUploads(); return; }                // signed in as admin: Uploads tab
+    renderRecent(); $("#recentDialog").showModal();
+  });
+  $("#recentClose").addEventListener("click", () => $("#recentDialog").close());
+
+  setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
   renderChecklist();
   loadDetails();
+
+  // Used by auth.js (login / portals)
+  RCA.app = {
+    handleFile, toast, saveBlob, esc,
+    config: () => cfg,
+    // show the report builder start screen (or the open report)
+    showBuilder(withRecent) {
+      document.querySelector(".recent").hidden = !withRecent;
+      if (tickets.length && $("#empty").hidden) { $("#report").hidden = false; $("#actions").hidden = false; }
+      else { $("#empty").hidden = false; }
+      if (withRecent) renderRecent();
+    },
+    hideBuilder() { $("#empty").hidden = true; $("#report").hidden = true; $("#actions").hidden = true; },
+    reset() { tickets = []; overrides.clear(); slides = []; $("#report").hidden = true; $("#actions").hidden = true; },
+  };
 })();

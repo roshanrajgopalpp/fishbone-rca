@@ -8,7 +8,11 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,400..800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=2026.12.01b">
+  <script>
+    // apply the saved theme before the page is drawn (default: light / white)
+    try { if (localStorage.getItem("rca-theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="styles.css?v=2026.12.03">
 </head>
 <body>
   <header class="bar">
@@ -20,19 +24,111 @@
       </svg>
       <div>
         <h1>RCA Report Builder</h1>
-        <p>Ticket statistics, fishbone and issue logs for every module, from one ticket export <span class="version">· version 2026.12.01b</span></p>
+        <p>Ticket statistics, fishbone and issue logs for every module, from one ticket export <span class="version">· version 2026.12.03</span></p>
       </div>
     </div>
+    <div class="bar-right">
+    <div class="account" id="account" hidden>
+      <span class="who"><span id="whoEmail"></span> <span class="role-pill" id="whoRole"></span></span>
+      <button type="button" class="ghost" id="btnChangePw">Change password</button>
+      <button type="button" class="ghost" id="btnSignOut">Sign out</button>
+    </div>
     <div class="actions" id="actions" hidden>
+      <button type="button" class="ghost" id="btnRecent">Recent uploads</button>
       <button type="button" class="ghost" id="btnKeywords">Edit keywords</button>
       <button type="button" class="ghost" id="btnExcel">Download sorted tickets</button>
       <button type="button" class="primary" id="btnPpt">Download PPT</button>
+    </div>
+    <button type="button" class="theme-toggle" id="themeToggle" aria-pressed="false">
+      <svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      <span id="themeLabel">Light</span>
+    </button>
     </div>
   </header>
 
   <main>
     <!-- ======================= Before a file is loaded ======================= -->
-    <section id="empty" class="empty">
+    <!-- ======================= Sign in (Supabase mode) ======================= -->
+    <section id="loginScreen" class="login" hidden>
+      <div class="login-card">
+        <h2>Sign in</h2>
+        <div class="portal-switch" role="tablist" aria-label="Portal">
+          <button type="button" role="tab" id="portalUser" aria-selected="true">User portal</button>
+          <button type="button" role="tab" id="portalAdmin" aria-selected="false">Admin portal</button>
+        </div>
+        <p class="sub" id="portalHint">Upload the ticket Excel for the RCA report.</p>
+        <form id="loginForm" class="login-form">
+          <label>Email <input type="email" id="loginEmail" autocomplete="username" required></label>
+          <label>Password <input type="password" id="loginPassword" autocomplete="current-password" required></label>
+          <button type="submit" class="primary" id="loginBtn">Sign in to the user portal</button>
+        </form>
+        <p class="login-error" id="loginError" role="alert" hidden></p>
+        <p class="sub">Accounts are created by an admin. Forgot your password? Ask an admin to set a new one.</p>
+      </div>
+    </section>
+
+    <!-- ======================= Admin navigation ======================= -->
+    <div class="tabs admin-tabs" id="adminNav" role="tablist" hidden>
+      <button type="button" role="tab" id="navBuilder" aria-selected="true">Report builder</button>
+      <button type="button" role="tab" id="navUploads" aria-selected="false">Uploads</button>
+      <button type="button" role="tab" id="navUsers" aria-selected="false">Users</button>
+    </div>
+
+    <!-- ======================= Admin: uploads from everyone ======================= -->
+    <section id="adminUploads" class="panel" hidden>
+      <div class="panel-head">
+        <h2>Uploaded Excel files</h2>
+        <button type="button" class="ghost" id="uploadsRefresh">Refresh</button>
+      </div>
+      <p class="sub">Latest uploads from all users, newest first. Open one in the report builder, or download the original Excel.</p>
+      <div class="scroll"><table class="tickets" id="uploadsTable"></table></div>
+      <p class="sub" id="uploadsNote"></p>
+      <button type="button" class="ghost" id="uploadsMore" hidden>Show 10 more</button>
+    </section>
+
+    <!-- ======================= Admin: users ======================= -->
+    <section id="adminUsers" hidden>
+      <div class="panel">
+        <h2>Create a user</h2>
+        <p class="sub">The person signs in with this email and password. Ask them to change the password after their first sign-in.</p>
+        <form id="newUserForm" class="form-grid user-form">
+          <label>Email <input type="email" id="newEmail" required autocomplete="off"></label>
+          <label>Temporary password <input type="text" id="newPassword" required minlength="8" autocomplete="off" placeholder="at least 8 characters"></label>
+          <label>Role
+            <select id="newRole"><option value="user">User – upload only</option><option value="admin">Admin – everything</option></select>
+          </label>
+          <div class="form-submit"><button type="submit" class="primary" id="newUserBtn">Create user</button></div>
+        </form>
+        <p class="sub" id="newUserMsg" role="status"></p>
+      </div>
+      <div class="panel">
+        <div class="panel-head"><h2>Users</h2><button type="button" class="ghost" id="usersRefresh">Refresh</button></div>
+        <p class="sub">Change a role, or set it to <b>Disabled</b> to stop someone signing in and uploading.</p>
+        <div class="scroll"><table class="tickets" id="usersTable"></table></div>
+      </div>
+    </section>
+
+    <!-- ======================= User portal: upload only ======================= -->
+    <section id="userPortal" class="empty" hidden>
+      <label class="dropzone" id="userDrop">
+        <input type="file" id="userFile" accept=".xlsx,.xls,.xlsm,.csv">
+        <span class="dz-fish" aria-hidden="true"></span>
+        <strong>Upload the tickets Excel</strong>
+        <span class="dz-sub">drop it here or <u>choose a file</u> (.xlsx, .xls or .csv)</span>
+      </label>
+      <div class="upload-result" id="userResult" role="status" hidden></div>
+      <div class="needs">
+        <h2>The sheet must have these column headers</h2>
+        <ul class="checklist" id="userRequired"></ul>
+      </div>
+      <section class="recent">
+        <h2>Your uploads</h2>
+        <div id="userUploads"></div>
+      </section>
+    </section>
+
+    <section id="empty" class="empty" hidden>
       <label class="dropzone" id="dropzone">
         <input type="file" id="fileInput" accept=".xlsx,.xls,.xlsm,.csv">
         <span class="dz-fish" aria-hidden="true"></span>
@@ -41,6 +137,12 @@
       </label>
 
       <div class="error" id="error" role="alert" hidden></div>
+
+      <section class="recent" aria-labelledby="recentTitle">
+        <h2 id="recentTitle">Recent uploads</h2>
+        <p class="sub">The last 10 files opened here, saved in this browser on this computer. Open one again or download the original Excel.</p>
+        <div id="recentEmpty"></div>
+      </section>
 
       <div class="needs">
         <h2>The sheet must have these column headers</h2>
@@ -141,16 +243,41 @@
     </form>
   </dialog>
 
+  <dialog id="pwDialog" aria-labelledby="pwTitle">
+    <form id="pwForm">
+      <h2 id="pwTitle">Change password</h2>
+      <div class="form-grid">
+        <label>New password <input type="password" id="pw1" minlength="8" required autocomplete="new-password"></label>
+        <label>Repeat new password <input type="password" id="pw2" minlength="8" required autocomplete="new-password"></label>
+      </div>
+      <p class="login-error" id="pwError" role="alert" hidden></p>
+      <div class="kw-actions"><span class="spacer"></span>
+        <button type="button" class="ghost" id="pwCancel">Cancel</button>
+        <button type="submit" class="primary">Save password</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="recentDialog" aria-labelledby="recentDlgTitle">
+    <h2 id="recentDlgTitle">Recent uploads</h2>
+    <p class="sub">The last 10 files opened here, saved in this browser on this computer.</p>
+    <div id="recentDlgList"></div>
+    <div class="kw-actions"><span class="spacer"></span><button type="button" class="ghost" id="recentClose">Close</button></div>
+  </dialog>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="vendor/xlsx.full.min.js?v=2026.12.01b"></script>
-  <script src="vendor/pptxgen.bundle.js?v=2026.12.01b"></script>
-  <script src="config.js?v=2026.12.01b"></script>
-  <script src="assets/fishbone-image.js?v=2026.12.01b"></script>
-  <script src="assets/template-images.js?v=2026.12.01b"></script>
-  <script src="data.js?v=2026.12.01b"></script>
-  <script src="deck.js?v=2026.12.01b"></script>
-  <script src="render.js?v=2026.12.01b"></script>
-  <script src="app.js?v=2026.12.01b"></script>
+  <script src="vendor/xlsx.full.min.js?v=2026.12.03"></script>
+  <script src="vendor/pptxgen.bundle.js?v=2026.12.03"></script>
+  <script src="config.js?v=2026.12.03"></script>
+  <script src="assets/fishbone-image.js?v=2026.12.03"></script>
+  <script src="assets/template-images.js?v=2026.12.03"></script>
+  <script src="data.js?v=2026.12.03"></script>
+  <script src="deck.js?v=2026.12.03"></script>
+  <script src="render.js?v=2026.12.03"></script>
+  <script src="history.js?v=2026.12.03"></script>
+  <script src="vendor/supabase.js?v=2026.12.03"></script>
+  <script src="supabase-config.js?v=2026.12.03"></script>
+  <script src="app.js?v=2026.12.03"></script>
+  <script src="auth.js?v=2026.12.03"></script>
 </body>
 </html>
